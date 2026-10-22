@@ -17,6 +17,12 @@ import {
 } from "../components/UI.jsx";
 import { formatDate, uid } from "../state/model.js";
 import { useStore } from "../state/Store.jsx";
+import {
+  availabilitySummary,
+  emptyAvailability,
+  parseTags,
+} from "../state/availability.js";
+import { assignmentIssues, groupFor } from "../state/scheduling.js";
 
 const newProfile = (accountId = "") => ({
   id: uid(),
@@ -27,6 +33,8 @@ const newProfile = (accountId = "") => ({
   preferredRoles: [],
   status: "Active",
   availabilitySummary: "Not provided",
+  availability: emptyAvailability(),
+  qualifications: [],
 });
 const parseRoles = (value) => [
   ...new Set(
@@ -120,6 +128,9 @@ export function Volunteers() {
           >
             Accounts
           </button>
+          <Link className="button" to={`${base}/groups`}>
+            Scheduling groups
+          </Link>
         </div>
         {org.accounts.length > 0 && (
           <Link className="button" to={`${base}/volunteers/new`}>
@@ -208,11 +219,19 @@ export function Volunteers() {
                         </Link>
                       </td>
                       <td>
-                        Not configured<small>Coming Soon</small>
+                        <Link to={`${base}/groups`}>
+                          {groupFor(org, profile.id)?.name || "No group"}
+                        </Link>
                       </td>
                       <td>
-                        {profile.availabilitySummary}
-                        <small>Editing · Coming Soon</small>
+                        {availabilitySummary(profile)}
+                        <small>
+                          <Link
+                            to={`${base}/volunteers/${profile.id}/availability`}
+                          >
+                            Edit availability
+                          </Link>
+                        </small>
                       </td>
                       <td>
                         {profile.preferredRoles.join(", ") || "Not provided"}
@@ -563,8 +582,8 @@ export function AccountForm() {
               + Add another person
             </button>
             <p className="muted">
-              These people share an account only. Scheduling groups will be
-              managed separately in Priority 2.
+              These people share an account only. Manage Required Together rules
+              separately in Scheduling groups.
             </p>
           </section>
         )}
@@ -711,6 +730,9 @@ export function VolunteerForm() {
   const [rolesText, setRolesText] = useState(
     () => original?.preferredRoles.join(", ") || "",
   );
+  const [qualificationsText, setQualificationsText] = useState(
+    () => original?.qualifications?.join(", ") || "",
+  );
   const [error, setError] = useState("");
   const [confirmInactive, setConfirmInactive] = useState(false);
   const { updateOrganization, setMessage } = useStore();
@@ -749,6 +771,7 @@ export function VolunteerForm() {
       email: form.email.trim(),
       phone: form.phone.trim(),
       preferredRoles: parseRoles(rolesText),
+      qualifications: parseTags(qualificationsText),
     };
     updateOrganization(
       org.id,
@@ -845,10 +868,21 @@ export function VolunteerForm() {
               <option>Inactive</option>
             </select>
           </Field>
+          <Field
+            label="Qualification tags"
+            hint="Confirmed qualifications only; separate tags with commas. These must match the tags required by event roles."
+          >
+            <input
+              maxLength={500}
+              value={qualificationsText}
+              onChange={(e) => setQualificationsText(e.target.value)}
+            />
+          </Field>
         </section>
         <div className="notice">
-          Availability editing and scheduling groups are coming in Priority 2.
-          Profiles sharing an account are not automatically scheduled together.
+          Manage availability from this person’s profile, and Required Together
+          rules in Scheduling groups. Profiles sharing an account are not
+          automatically scheduled together.
         </div>
         <div className="form-actions">
           <Link
@@ -873,8 +907,8 @@ export function VolunteerForm() {
         >
           <p>
             The profile stays in the directory and registered-profile total.
-            Existing read-only sample assignments will remain; assignment
-            management is coming in Priority 2.
+            Existing assignments remain visible and schedules are marked for
+            review. Inactive profiles cannot receive new assignments.
           </p>
         </ConfirmDialog>
       )}
@@ -944,17 +978,34 @@ export function VolunteerDetail() {
               <dd>{profile.preferredRoles.join(", ") || "Not provided"}</dd>
             </div>
             <div>
+              <dt>Qualifications</dt>
+              <dd>{profile.qualifications?.join(", ") || "None confirmed"}</dd>
+            </div>
+            <div>
               <dt>Scheduling group</dt>
-              <dd>Not configured · Coming Soon</dd>
+              <dd>
+                <Link to={`${base}/groups`}>
+                  {groupFor(org, profile.id)?.name || "No group"}
+                </Link>
+              </dd>
             </div>
           </dl>
         </section>
         <section className="panel">
-          <h2>Availability</h2>
-          <p>{profile.availabilitySummary}</p>
+          <div className="section-heading">
+            <h2>Availability</h2>
+            <Link
+              className="button"
+              to={`${base}/volunteers/${profile.id}/availability`}
+            >
+              Edit availability
+            </Link>
+          </div>
+          <p>{availabilitySummary(profile)}</p>
           <p className="muted">
-            Availability editing is coming in Priority 2. Availability, event
-            interest, and an approved assignment are separate concepts.
+            Availability, event interest, and an approved assignment are
+            separate concepts. Only confirmed time intervals are used for
+            automatic scheduling.
           </p>
           <h3>Event interests (sample)</h3>
           {interested.length ? (
@@ -974,9 +1025,32 @@ export function VolunteerDetail() {
         <div className="section-heading">
           <h2>Assignments</h2>
           <span className="muted">
-            Read-only sample data · {assigned.length} total
+            Current assignments · {assigned.length} total
           </span>
         </div>
+        <p>
+          <Link className="button" to={`${base}/scheduling`}>
+            Review scheduling
+          </Link>
+        </p>
+        {assignmentIssues(
+          org,
+          org.assignments,
+          org.events.map((e) => e.id),
+          org.publishedSchedule?.overrides || [],
+          { requireOpen: false },
+        )
+          .filter(
+            (issue) =>
+              issue.volunteerId === profile.id ||
+              (issue.groupId &&
+                groupFor(org, profile.id)?.id === issue.groupId),
+          )
+          .map((issue, index) => (
+            <div className="notice error" key={index}>
+              {issue.message}
+            </div>
+          ))}
         {assigned.length ? (
           <div className="table-scroll">
             <table>
@@ -1019,7 +1093,8 @@ export function VolunteerDetail() {
           </div>
         ) : (
           <p>
-            No assignments recorded. Scheduling will be added in Priority 2.
+            No current assignments recorded. Generate and review a draft in
+            Scheduling.
           </p>
         )}
       </section>

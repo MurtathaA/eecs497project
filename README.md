@@ -1,103 +1,132 @@
 # EECS 497 · Volunteer Desk
 
-A working, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **This iteration implements Priority 1 only.** All data and interactions run in the browser; there is no backend or real authentication.
+An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. There is no backend or real authentication.
 
 ## Run locally
 
-Install **Node.js 22.12 or later** (including npm), then run these commands in this directory:
+Install **Node.js 22.12 or later** with npm, then run:
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite, normally **http://localhost:5173**. Start with the populated **Ann Arbor Community Collective**, or create a new organization. Vite may select a different port if 5173 is already in use.
-
-Build and serve the production version:
+Open the URL printed by Vite, normally **http://localhost:5173**. For a production build and local preview:
 
 ```sh
 npm run build
 npm run preview
 ```
 
-The production build is written to `dist/`. Hash-based routing keeps navigation and refreshes working without server-side route configuration.
+Hash-based routes support refreshes without server route configuration. Changes persist in the same browser and origin. A different port, browser profile, or device has separate storage.
 
-## Completed in Priority 1
+## Completed functionality
 
-- Organization selection, creation, and switching. New organizations have empty, separate event lists, accounts, and volunteer directories.
-- Persistent coordinator navigation, current organization header, responsive layouts, and labeled future workflows.
-- Dashboard statistics derived from shared data: individual volunteer profiles, accounts, upcoming events, and unfilled positions. Includes upcoming events, coverage guidance, quick actions, and recent coordinator activity.
-- Event list with search, priority/status filters, and a monthly calendar with previous/next/today navigation. Both views open the same event details.
-- Event creation and editing: name, description, date, times, location, priority, planning status, role counts, optional role eligibility, and manually designated event exclusions.
-- Add/remove roles, count validation, positive whole-number requirements, and end-time validation. Roles with read-only sample assignments cannot be removed or reduced below their existing coverage.
-- Event details with role coverage, assigned/interested sample volunteers, and saved manual exclusions. Exclusion relationships are stored symmetrically; their scheduling enforcement is deferred.
-- Volunteer Directory with profile/account views, search, and profile status filtering. Profiles display contact details, account, preferred roles, sample availability, assignment count, and status.
-- Account creation with one or multiple individual volunteer profiles, account contact editing, individual profile creation/editing, and reassociation of a profile with another existing account.
-- Browser localStorage persistence, useful empty states, form feedback, reset confirmation, and confirmations for event cancellation/profile deactivation.
-- Explicit field labels, keyboard controls, visible focus, route heading focus, a skip link, accessible native confirmation dialogs, and horizontally scrollable tables/calendars on small screens.
+Priority 1 remains intact: organization creation/selection/switching, dashboard statistics, event list/calendar, event and role editing, volunteer search/filtering, multi-person accounts, profile editing/reassociation, and confirmed demo reset.
 
-## Walkthrough for review
+Priority 2 adds:
 
-1. Open the sample organization. Compare the dashboard counts with Events and the Volunteer Directory. The sample has seven individual profiles across six accounts; John and Emma share an account.
-2. Create an event, add multiple required roles, and save it. Confirm it appears on the dashboard, in the event list, and in its calendar month. Edit its role counts and verify the totals change.
-3. Create an account with two people. Open both profiles from the account detail page and edit one person’s name, contact details, or preferred roles.
-4. Create another account, then edit an existing profile’s **Associated account**. Verify that both account pages and the directory show the new relationship.
-5. Create a new organization. Verify its dashboard, events, and directory start empty, then switch back to the unchanged sample organization.
-6. Refresh to check persistence. Use **Reset Demo Data** to restore the sample, after confirming the dialog. Reset affects every organization stored by this prototype in the current browser.
+- Structured weekly availability with multiple intervals per day, and date-specific unavailable/available exceptions. Exceptions replace weekly availability for that date. An event must fit entirely within one interval; adjacent intervals are not merged. Missing availability remains unknown and is not automatically accepted.
+- Confirmed volunteer qualification tags and explicit required tags on event roles. Matching is case-insensitive. Descriptive eligibility text is preserved; a nonempty description without explicit tags is **Eligibility not confirmed**, and blocks assignment to that role.
+- Required Together scheduling groups with creation, membership editing, and confirmed removal. Groups have at least two valid profiles, and a person can belong to at most one group. Accounts and groups are independent. Removing a group never removes its people.
+- Conflict checks for time overlaps, manual event exclusions, availability, inactive status, role eligibility, capacity, duplicate placements, and incomplete groups. Touching time endpoints do not overlap. Mutually exclusive events can both run with different people.
+- A Scheduling workflow with configuration, a **Simulated Scheduling Preview**, event and volunteer views, derived coverage summaries, unfilled positions, candidate explanations, and current schedule status.
+- Manual removal, replacement, and assignment to empty positions. Candidate review shows availability, eligibility, groups, and specific reasons a person cannot be assigned. Only group separation can be overridden, with explicit confirmation recorded in the draft and displayed in the preview.
+- Confirmed approval/publication after validation. Unfilled positions are disclosed and may remain. Publication updates shared event coverage, volunteer assignment counts, and coordinator activity. No messages are sent.
+- Separate draft and published schedule records. Regeneration never silently replaces current assignments. Relevant source-data changes mark schedules **Needs review / regeneration** and prevent stale drafts from being edited or published.
+- Scheduling status/attention on the existing dashboard, warnings and scheduling links on event details, and availability/group/assignment integration on volunteer profiles.
+
+All existing labels, native controls, focus styles, keyboard navigation, confirmation dialogs, grayscale panels, and responsive scroll areas are reused.
+
+## Short scheduling walkthrough
+
+For an existing workspace, the update preserves its current data. To try the expanded fictional sample without disturbing existing work, use a separate browser profile. Alternatively, **Reset Demo Data** explicitly removes active local changes after confirmation.
+
+1. Open **Ann Arbor Community Collective**. A fresh sample has **16 people across 14 accounts and eight upcoming events**, including one Draft event.
+2. Open **Volunteers**, select **Sam Rivera**, then **Edit availability**. Add a weekly interval or date exception and save. Sam starts with unknown availability; it must be confirmed before automatic placement.
+3. Open **Scheduling groups** from the directory. Inspect John and Emma's required-together group, or create a group for two ungrouped people. Omar and Lena share another account but are deliberately not grouped.
+4. Open **Scheduling**. Seven Open sample events are eligible; the Winter Coat Drive is Draft and excluded. The configuration identifies the overlapping Food Distribution/Garden events and the manually exclusive Food Distribution/Evening Clinic pair.
+5. Click **Generate Schedule**. The fresh sample normally fills **32 of 34 eligible positions**, leaving the clinic's two clinical-credential positions unfilled. Expand the clinic and select **Review candidates & assign** to see why no one qualifies. The exact result changes when you edit requirements or availability.
+6. Expand an event to **Replace** or **Remove** a person, or assign someone to an unfilled position. **By volunteer** shows workload. Removing Emma from Food Distribution demonstrates the required-together override dialog; cancelling it leaves the draft unchanged. Confirming it records a visible override.
+7. Choose **Approve and Publish Schedule**. Review unfilled counts and overrides, then confirm publication. Open an event or volunteer profile to see the current assignments. Refresh to verify persistence.
+8. Generate another draft: published assignments stay in place. Edit a qualification, event, availability interval, or group; Scheduling will require a fresh preview before further approval.
+
+## How the simulation works
+
+The generator is a small deterministic greedy demonstration, not an optimization engine. It processes High, Medium, then Low priority events, with date/time/ID tie-breaking. It prefers retaining valid existing placements, then units with fewer current commitments. Groups are units distinct from accounts. Members are considered by the number of compatible roles, and a group's staged placement is committed only when everyone fits. Every individual consumes one position.
+
+This process can leave a position empty even when a different ordering could fill it. It does not search all alternatives, prove optimality, or promise the fairest possible result. Candidate review exposes actual reasons and supports manual correction. Role preferences influence selection but are not proof of eligibility; event interest does not create an assignment.
+
+The preview stores assignments only for the selected eligible events. Current assignments outside that selection are preserved and checked as existing commitments. Publication validates the selected assignments against these commitments, then replaces only the selected events' assignments. Pre-existing issues outside the selected scope are preserved, appear on their event/profile warnings, and can be resolved in a separate review; they are not silently deleted by migration or generation.
+
+Current coverage on other screens reflects `organization.assignments`. Draft coverage is explicitly labeled in Scheduling and does not change approved counts until publication.
+
+## Persistence and migration
+
+The active localStorage key remains **`eecs497-volunteer-desk-v1`**. Its payload now has `version: 2`. Shape-based normalization preserves organizations, events, descriptions, role descriptions, accounts, volunteers, stable IDs, manual exclusions, assignments, activity, and unknown extra fields. A different numeric version alone does not cause a reset.
+
+Missing fields are initialized as follows:
+
+- Volunteers: `availability: { weekly: [], exceptions: [] }`, `qualifications: []`. The old `availabilitySummary` text is retained for compatibility but is not interpreted as confirmed times.
+- Event roles: `requiredQualifications: []`; the existing `eligibility` description is retained.
+- Organizations: `schedulingGroups: []`, `schedule: null`, `publishedSchedule: null`.
+
+When a version-1 entry is read, the app attempts a one-time raw backup at **`eecs497-volunteer-desk-v1-backup-v1`** before saving the normalized data. Insufficient backup storage does not discard the original records; normal save failures display a warning. Unreadable stored data is left intact and saving is paused while an in-memory sample is shown; only an explicitly confirmed Reset Demo Data replaces that entry. The one-time backup is retained across resets.
+
+**Migration does not expand or reseed existing workspaces**, infer family groups from accounts, guess qualifications, or remove old assignments. Legacy assignments with unknown availability stay visible and are flagged for review. Save structured availability and qualification tags before generating replacements. The expanded sample is used only for fresh initialization or explicit reset.
+
+Schedules have selected event IDs, draft/published status, proposed assignments, acknowledged group overrides, timestamps, and an input signature. Availability, status, qualifications, role preferences, group membership, event details, roles, exclusions, or current assignment changes invalidate that signature. Account contact edits and event-interest changes do not create assignments or invalidate a draft. Only one current draft/publication pair is retained per organization.
 
 ## Verification
 
 ```sh
 npm test
 npm run build
-```
-
-Model tests cover derived counts, organization isolation, symmetric exclusion storage, event validation, and cancelled/past-event behavior. Browser tests cover the main coordinator workflows, persistence, reset, profile/account relationships, future navigation, and a 390px mobile viewport.
-
-To run browser tests, install Chromium for Playwright once:
-
-```sh
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright starts Vite automatically. Linux hosts may also need browser system libraries, which Playwright identifies when launching. Browser binaries and dependencies are development tools, not part of the built application.
+Playwright starts and stops Vite automatically. Linux hosts may need browser system libraries; Playwright reports missing dependencies at launch. Browser binaries are development tools and are not included in the built app.
 
-## Structure and data model
+Model tests cover Priority 1 derived counts and isolation plus weekly availability, exceptions, strict overlap endpoints, exclusions, groups, atomic placements, qualification/capacity checks, deterministic ordering, fairness, manual replacement/removal, group overrides, stale drafts, publication, and non-destructive migration.
+
+Browser tests preserve the Priority 1 workflows and exercise availability/exceptions, group creation/removal, generation, candidate warnings, manual changes, confirmed separation, publication, consistent event/profile data, refresh persistence, migration/backup, stale-data blocking, unreadable-storage preservation, and a 390px mobile viewport.
+
+## Source structure
 
 ```text
 src/
-  App.jsx                Routes and coordinator layout
-  components/UI.jsx      Reusable fields, headings, feedback, and dialogs
+  App.jsx                         Routes and existing coordinator shell
+  components/UI.jsx               Shared accessible controls and dialogs
+  components/SchedulingWarnings.jsx
   pages/Organizations.jsx
   pages/Dashboard.jsx
-  pages/Events.jsx        List, calendar, details, creation, and editing
-  pages/Volunteers.jsx    Directory, accounts, and individual profiles
-  state/model.js         Data helpers, selectors, validation, sample data
-  state/Store.jsx        Shared React context and localStorage persistence
-  styles.css             Responsive low-fidelity styling
-tests/
+  pages/Events.jsx                 Existing list/calendar/forms and warnings
+  pages/Volunteers.jsx             Accounts, directory, profiles, qualifications
+  pages/Availability.jsx           Weekly intervals and date exceptions
+  pages/Groups.jsx                 Required Together group management
+  pages/Scheduling.jsx             Configure, review, adjust, publish
+  state/model.js                  Existing selectors and base data helpers
+  state/availability.js           Availability/qualification validation
+  state/scheduling.js             Groups, conflicts, simulation, publication
+  state/migration.js              Backward-compatible record normalization
+  state/demoScheduling.js         Expanded fresh/reset sample scenarios
+  state/Store.jsx                 Shared state, persistence, invalidation
+  styles.css                      Existing LoFi styling plus scheduling layouts
+ tests/
   model.test.js
+  scheduling.test.js
   browser/core.spec.js
+  browser/scheduling.spec.js
 ```
 
-Each organization owns its `events`, `accounts`, `volunteers`, `assignments`, and coordinator `activity`. Relationships use stable IDs. An account represents a responsible contact; a volunteer profile represents one actual person. Account membership never implies a scheduling group. Dashboard counts and coverage are calculated from the same records used by the detail, list, and calendar views.
+## Remaining limitations and next review
 
-Sample assignments and event interests are distinct, read-only records. New events have no assignments or interest. Seed event dates are relative to the day the demo is initialized or reset, so the sample remains useful for future walkthroughs. **Upcoming** means today or later, includes draft events, and excludes cancelled events. Total registered profiles includes inactive profiles.
+- No production optimization, backend, database, authentication, calendar integration, email, or SMS. The credential text `password` is illustrative only and is never stored or checked as a credential.
+- Single-day events in the organization's local time; no overnight intervals, travel times, or timezone conversion.
+- Qualification tags are coordinator assertions, not externally verified credentials. No interpretation of natural-language eligibility.
+- One current schedule pair per organization; no full schedule history, cross-device sharing, or multi-tab synchronization.
+- Entire event/account/profile deletion remains outside the prototype. Event cancellation and profile deactivation retain current records and require scheduling review.
+- Spreadsheet import, notifications, reports, additional organization settings, and the volunteer portal remain **Coming Soon**. No Priority 3 workflow has been implemented.
 
-To add future workflows, extend the organization model and shared update functions, then replace the relevant Coming Soon routes. Storage is versioned under `eecs497-volunteer-desk-v1`; future model changes should migrate this data or explicitly reset it.
-
-## Limitations and scope decisions
-
-- Scheduling optimization, conflict detection/visualization, scheduling groups, availability editing, manual assignment changes, and schedule publication are not implemented.
-- Spreadsheet imports, notifications, reports, organization settings, and the Volunteer Portal Preview lead to explanatory **Coming Soon** screens.
-- Manual exclusions and role eligibility are captured as event requirements only. They do not enforce assignments. Both mutually exclusive events can still take place.
-- `Draft`, `Open`, and `Cancelled` are event planning statuses. Opening an event does not publish a schedule. Cancelled events retain their read-only sample records.
-- One-day events only: the end time must be later than the start time on the selected date. Times are treated as local to the organization, with no timezone conversion or calendar integration.
-- No actual account access, invitations, credentials, email, SMS, uploads, or external services. `password` appears only as illustrative text on coordinator-created account details and is never stored or checked as a credential.
-- Changes are local to one browser and origin. There is no cross-device sharing or multi-tab synchronization. Storage failure shows a warning and leaves the app usable in memory. Use fictional contact information for demonstrations.
-- Removal of entire events, accounts, or volunteers is outside this iteration. Event cancellation and profile status changes support basic lifecycle review.
-
-## Recommended next step
-
-Review the core coordinator workflows first. After explicit approval, proceed with Priority 2: availability and scheduling groups, conflict visualization, then simulated schedule generation and review. Keep scheduling constraints separate from account ownership and event interest.
+Review the scheduling and exception-handling experience before authorizing further work. Priority 3 should begin only after explicit approval.

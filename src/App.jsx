@@ -15,6 +15,9 @@ import {
   OrganizationSelection,
 } from "./pages/Organizations.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Scheduling from "./pages/Scheduling.jsx";
+import Availability from "./pages/Availability.jsx";
+import { Groups, GroupForm } from "./pages/Groups.jsx";
 import { EventDetail, EventForm, Events } from "./pages/Events.jsx";
 import {
   AccountDetail,
@@ -28,7 +31,7 @@ const nav = [
   ["dashboard", "Dashboard", "01"],
   ["events", "Events", "02"],
   ["volunteers", "Volunteers", "03"],
-  ["scheduling", "Scheduling", "04", true],
+  ["scheduling", "Scheduling", "04"],
   ["notifications", "Notifications", "05", true],
   ["reports", "Reports", "06", true],
   ["settings", "Organization Settings", "07", true],
@@ -78,7 +81,7 @@ function Shell() {
           <div className="prototype-label">
             EECS 497 · LOW-FIDELITY PROTOTYPE
             <br />
-            Priority 1 · Coordinator experience
+            Priority 2 · Scheduling demonstration
           </div>
         </div>
       </aside>
@@ -129,10 +132,6 @@ function Shell() {
 }
 
 const futureDetails = {
-  scheduling: [
-    "Scheduling",
-    "Scheduling groups, availability, conflict visualization, and simulated assignment workflows are planned for Priority 2.",
-  ],
   notifications: [
     "Notifications",
     "Notification previews and communication workflows are planned for Priority 3.",
@@ -163,7 +162,7 @@ function ComingSoon({ feature }) {
         <span className="badge">Coming Soon</span>
         <h2>Planned for a later iteration</h2>
         <p>
-          This prototype currently includes the core coordinator experience.
+          This prototype includes the coordinator and scheduling experience.
           This workflow is intentionally reserved for your review and a future
           implementation.
         </p>
@@ -182,13 +181,14 @@ function ComingSoon({ feature }) {
   );
 }
 function GlobalFeedback() {
-  const { message, setMessage, storageError } = useStore();
+  const { message, setMessage, storageError, recoveryError } = useStore();
   return (
     <div className="global-feedback">
       {storageError && (
         <div className="notice error" role="alert">
-          Browser storage is unavailable or full. You can keep working, but your
-          latest changes may not survive a refresh.
+          {recoveryError
+            ? "Saved data could not be read. The original entry is preserved, and this session uses temporary sample data. Use Reset Demo Data only when you want to replace that entry and resume saving."
+            : "Browser storage is unavailable or full. You can keep working, but your latest changes may not survive a refresh."}
         </div>
       )}
       {message && (
@@ -225,6 +225,14 @@ export default function App() {
         <Route path="/" element={<OrganizationSelection />} />
         <Route path="/organizations/new" element={<OrganizationForm />} />
         <Route path="/org/:orgId" element={<Shell />}>
+          <Route path="scheduling" element={<Scheduling />} />
+          <Route path="groups" element={<Groups />} />
+          <Route path="groups/new" element={<GroupForm />} />
+          <Route path="groups/:groupId/edit" element={<GroupForm />} />
+          <Route
+            path="volunteers/:volunteerId/availability"
+            element={<Availability />}
+          />
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="events" element={<Events />} />

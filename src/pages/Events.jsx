@@ -1,4 +1,6 @@
 import { useState } from "react";
+import SchedulingWarnings from "../components/SchedulingWarnings.jsx";
+import { parseTags } from "../state/availability.js";
 import {
   Link,
   useNavigate,
@@ -390,8 +392,9 @@ export function EventDetail() {
             remain unfilled.
           </p>
           <p className="muted">
-            Sample assignments are read-only. Scheduling and manual adjustments
-            are coming in Priority 2.
+            Coverage uses current assignments. Review alternatives and manual
+            adjustments in Scheduling. Drafts change coverage only after
+            publication.
           </p>
         </section>
       </div>
@@ -420,7 +423,15 @@ export function EventDetail() {
                     <td>
                       <strong>{role.name}</strong>
                     </td>
-                    <td>{role.eligibility || "None specified"}</td>
+                    <td>
+                      {role.eligibility || "None specified"}
+                      {role.requiredQualifications?.length > 0 && (
+                        <small>
+                          Required tags:{" "}
+                          {role.requiredQualifications.join(", ")}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       {count} / {role.count}
                     </td>
@@ -435,7 +446,7 @@ export function EventDetail() {
       <div className="detail-grid">
         <section className="panel">
           <h2>Assigned volunteers</h2>
-          <p className="muted">Existing sample assignments · Read-only</p>
+          <p className="muted">Current approved or sample assignments</p>
           {assigned.length ? (
             <ul className="simple-list">
               {assigned.map((a) => (
@@ -472,6 +483,7 @@ export function EventDetail() {
           )}
         </section>
       </div>
+      <SchedulingWarnings org={org} event={event} />
       <section className="panel">
         <h2>Manual event exclusions</h2>
         <p>
@@ -492,8 +504,8 @@ export function EventDetail() {
           <p className="muted">No manual exclusions designated.</p>
         )}
         <p className="muted">
-          Automatic time-conflict detection and scheduling warnings are coming
-          in Priority 2.
+          Exclusions are checked alongside overlapping times, availability,
+          eligibility, and required-together groups in Scheduling.
         </p>
       </section>
     </>
@@ -553,8 +565,12 @@ export function EventForm() {
       name: form.name.trim(),
       description: form.description.trim(),
       location: form.location.trim(),
-      roles: form.roles.map((role) => ({
+      roles: form.roles.map(({ qualificationText, ...role }) => ({
         ...role,
+        requiredQualifications:
+          qualificationText === undefined
+            ? role.requiredQualifications || []
+            : parseTags(qualificationText),
         name: role.name.trim(),
         count: Number(role.count),
         eligibility: role.eligibility.trim(),
@@ -688,7 +704,7 @@ export function EventForm() {
                     </Field>
                     <Field
                       label="Eligibility requirements"
-                      hint="Optional; recorded for future scheduling."
+                      hint="Optional description; explicit qualification tags below confirm the requirement."
                     >
                       <input
                         maxLength={300}
@@ -698,12 +714,31 @@ export function EventForm() {
                         }
                       />
                     </Field>
+                    <Field
+                      label="Required qualification tags"
+                      hint="Comma-separated tags matched to confirmed volunteer qualifications. Descriptions without tags remain unconfirmed."
+                    >
+                      <input
+                        maxLength={500}
+                        value={
+                          role.qualificationText ??
+                          (role.requiredQualifications || []).join(", ")
+                        }
+                        onChange={(e) =>
+                          changeRole(
+                            role.id,
+                            "qualificationText",
+                            e.target.value,
+                          )
+                        }
+                      />
+                    </Field>
                     <button
                       type="button"
                       disabled={filled > 0}
                       title={
                         filled > 0
-                          ? "This role has read-only sample assignments."
+                          ? "Remove current assignments in Scheduling before removing this role."
                           : undefined
                       }
                       onClick={() =>
@@ -721,7 +756,7 @@ export function EventForm() {
                   </div>
                   {filled > 0 && (
                     <small className="muted">
-                      {filled} sample{" "}
+                      {filled} current{" "}
                       {filled === 1 ? "assignment" : "assignments"}: keep this
                       role and at least {filled}{" "}
                       {filled === 1 ? "position" : "positions"}.
@@ -753,8 +788,8 @@ export function EventForm() {
             this event. These relationships are saved in both directions.
           </p>
           <p className="muted">
-            This records your requirements only. Conflict detection and
-            enforcement are coming in Priority 2.
+            The scheduling preview checks these requirements. Both events can
+            take place with different volunteers.
           </p>
           {org.events.filter((event) => event.id !== form.id).length ? (
             <fieldset className="checkbox-list">

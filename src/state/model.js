@@ -1,3 +1,4 @@
+import { expandSchedulingDemo } from "./demoScheduling.js";
 export const STORAGE_KEY = "eecs497-volunteer-desk-v1";
 export const uid = () => crypto.randomUUID();
 export const emptyOrganization = (fields) => ({
@@ -8,6 +9,9 @@ export const emptyOrganization = (fields) => ({
   accounts: [],
   assignments: [],
   activity: [],
+  schedulingGroups: [],
+  schedule: null,
+  publishedSchedule: null,
 });
 
 // Local dates deliberately avoid UTC conversions: all event times are local.
@@ -58,7 +62,7 @@ export function statistics(org, today) {
 }
 
 // Store relationships by ID. Accounts never imply scheduling group membership.
-// Assignments are read-only sample records in Priority 1.
+// Published assignments remain separate from a scheduling draft.
 export function saveEvent(org, event) {
   const selected = new Set(event.excludedEventIds);
   const exists = org.events.some((item) => item.id === event.id);
@@ -99,14 +103,14 @@ export function validateEvent(event, org) {
       (a) => a.eventId === event.id && a.roleId === role.id,
     ).length;
     if (Number(role.count) < filled)
-      return `${role.name} already has ${filled} sample assignments. Its required count cannot be lower than that.`;
+      return `${role.name} already has ${filled} assignments. Its required count cannot be lower than that. Remove assignments in Scheduling first.`;
   }
   const removedAssignedRole = org.assignments.some(
     (a) =>
       a.eventId === event.id && !event.roles.some((r) => r.id === a.roleId),
   );
   if (removedAssignedRole)
-    return "A role with sample assignments cannot be removed in Priority 1.";
+    return "A role with assignments cannot be removed. Remove its assignments in Scheduling first.";
   return "";
 }
 
@@ -337,5 +341,5 @@ export function createDemoData(now = new Date()) {
       at: now.toISOString(),
     },
   ];
-  return { version: 1, organizations: [org] };
+  return { version: 2, organizations: [expandSchedulingDemo(org, onDay)] };
 }

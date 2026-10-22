@@ -1407,3 +1407,264 @@ dialog .actions {
     align-items: flex-start;
   }
 }
+
+/* Priority 2: reuse the same quiet panels and native controls. */
+.segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.segmented .button {
+  font-size: 14px;
+  background: transparent;
+  border-color: transparent;
+}
+.role-fields {
+  grid-template-columns:
+    minmax(130px, 1fr) 110px minmax(150px, 1fr) minmax(150px, 1fr)
+    auto;
+}
+.interval-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 1fr 1fr auto;
+  gap: 16px;
+  align-items: start;
+}
+.interval-row > button {
+  margin-top: 28px;
+}
+.exception-times {
+  grid-template-columns: 1fr 1fr auto;
+}
+.exception-remove {
+  margin-top: 18px;
+  display: flex;
+}
+.schedule-stages {
+  display: flex;
+  gap: 12px;
+  padding: 0;
+  margin: 0 0 24px;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.schedule-stages li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  background: #fff;
+  font-size: 14px;
+}
+.schedule-stages li[aria-current="step"] {
+  border: 2px solid #555;
+  font-weight: 600;
+}
+.schedule-stages li > span {
+  border: 1px solid #999;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.configuration-table {
+  min-width: 950px;
+}
+.configuration-table input {
+  margin: 8px;
+}
+.considerations {
+  margin: 24px 0;
+  padding: 16px;
+  background: #f4f4f2;
+  border: 1px solid var(--border);
+}
+.considerations summary {
+  cursor: pointer;
+  min-height: 32px;
+  font-weight: 600;
+}
+.considerations li {
+  padding: 5px 0;
+}
+.schedule-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0;
+}
+.schedule-metrics > div {
+  border: 1px solid var(--border);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+}
+.schedule-metrics strong {
+  font-size: 30px;
+}
+.schedule-metrics span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.schedule-event {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.schedule-event > summary {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px;
+  cursor: pointer;
+  min-height: 64px;
+  list-style: none;
+}
+.schedule-event > summary::before {
+  content: "+";
+  font-size: 22px;
+}
+.schedule-event[open] > summary::before {
+  content: "−";
+}
+.schedule-event > summary > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.schedule-event summary small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  font-size: 13px;
+}
+.schedule-event summary > span:last-child {
+  font-size: 14px;
+}
+.event-review-body {
+  border-top: 1px solid var(--border);
+  padding: 22px;
+}
+.role-review {
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+.role-review h3 {
+  margin: 0;
+}
+.role-review .section-heading {
+  margin-bottom: 12px;
+}
+.role-review > p {
+  font-size: 14px;
+}
+.assignment-list {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.assignment-list li {
+  border-top: 1px solid #e5e5e2;
+  padding: 16px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.assignment-list li > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.assignment-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.assignment-list button {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.unfilled-position {
+  border: 1px dashed #9b9b96;
+  background: #f5f5f2;
+  padding: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 16px;
+}
+.unfilled-position > div {
+  flex: 1;
+}
+.unfilled-position p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.unfilled-position button {
+  max-width: 100%;
+}
+.candidate-table {
+  min-width: 1150px;
+}
+.candidate-panel {
+  scroll-margin-top: 20px;
+}
+.compact-list {
+  margin: 0;
+  padding-left: 16px;
+}
+.compact-list li {
+  margin-bottom: 8px;
+}
+.publication-panel {
+  border-color: #777;
+}
+@media (max-width: 1200px) {
+  .role-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .interval-row,
+  .exception-times {
+    grid-template-columns: 1fr 1fr;
+  }
+  .interval-row > button {
+    margin-top: 0;
+  }
+  .schedule-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .assignment-list li,
+  .unfilled-position {
+    flex-direction: column;
+  }
+  .schedule-event > summary {
+    flex-wrap: wrap;
+    padding: 18px;
+  }
+  .schedule-event summary > span:last-child {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .role-fields,
+  .interval-row,
+  .exception-times {
+    grid-template-columns: 1fr;
+  }
+  .schedule-stages {
+    gap: 8px;
+  }
+  .schedule-stages li {
+    min-width: 100%;
+  }
+  .event-review-body {
+    padding: 16px;
+  }
+}

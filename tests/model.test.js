@@ -17,10 +17,10 @@ const demo = () => createDemoData(now).organizations[0];
 test("dashboard totals derive from individual profiles, accounts, and event assignments", () => {
   const org = demo();
   assert.deepEqual(statistics(org, "2026-10-22"), {
-    volunteers: 7,
-    accounts: 6,
-    events: 4,
-    openPositions: 16,
+    volunteers: 16,
+    accounts: 14,
+    events: 8,
+    openPositions: 33,
   });
   assert.equal(requiredCount(org.events[0]), 6);
   assert.equal(org.volunteers.filter((v) => v.accountId === "a1").length, 2);
@@ -30,7 +30,7 @@ test("dashboard totals derive from individual profiles, accounts, and event assi
 test("new organizations begin empty and independent of sample data", () => {
   const org = emptyOrganization({ name: "New org", email: "new@example.org" });
   org.events.push({ id: "test" });
-  assert.equal(demo().events.length, 4);
+  assert.equal(demo().events.length, 8);
   assert.equal(org.volunteers.length, 0);
   assert.equal(org.accounts.length, 0);
 });
@@ -53,8 +53,8 @@ test("saving exclusions adds and removes both sides without changing the input",
     id: "new",
     excludedEventIds: ["e1"],
   });
-  assert.deepEqual(added.events[0].excludedEventIds, ["new"]);
-  assert.equal(added.events.length, 5);
+  assert.deepEqual(added.events[0].excludedEventIds, ["e6", "new"]);
+  assert.equal(added.events.length, 9);
 });
 
 test("event validation protects role counts and read-only assignments", () => {
@@ -96,6 +96,6 @@ test("cancelled and past events do not inflate upcoming counts", () => {
   const org = demo();
   org.events[0].status = "Cancelled";
   org.events[1].date = "2026-10-21";
-  assert.equal(upcomingEvents(org, "2026-10-22").length, 2);
-  assert.equal(statistics(org, "2026-10-22").openPositions, 9);
+  assert.equal(upcomingEvents(org, "2026-10-22").length, 6);
+  assert.equal(statistics(org, "2026-10-22").openPositions, 26);
 });

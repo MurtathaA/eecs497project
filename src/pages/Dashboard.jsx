@@ -2,6 +2,11 @@ import { Link } from "react-router-dom";
 import { useOrganization } from "../state/Store.jsx";
 import { Badge, EmptyState, PageHeading } from "../components/UI.jsx";
 import {
+  assignmentIssues,
+  previewSummary,
+  scheduleStatus,
+} from "../state/scheduling.js";
+import {
   eventAssignments,
   formatDate,
   formatTime,
@@ -15,6 +20,19 @@ export default function Dashboard() {
   const base = `/org/${org.id}`;
   const stats = statistics(org);
   const upcoming = upcomingEvents(org);
+  const schedulingAttention = org.schedule
+    ? previewSummary(org, org.schedule).attention
+    : upcoming.filter(
+        (event) =>
+          eventAssignments(org, event.id).length < requiredCount(event) ||
+          assignmentIssues(
+            org,
+            org.assignments,
+            [event.id],
+            org.publishedSchedule?.overrides || [],
+            { requireOpen: false },
+          ).length,
+      ).length;
   return (
     <>
       <PageHeading
@@ -60,11 +78,29 @@ export default function Dashboard() {
           </strong>
           <span>
             {" "}
-            Review role requirements in Events. Assignment management is coming
-            in Priority 2.
+            Review role requirements in Events and plan coverage in Scheduling.
           </span>
         </div>
       )}
+      <section className="panel">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">SCHEDULING AT A GLANCE</p>
+            <h2>{scheduleStatus(org)}</h2>
+          </div>
+          <Link className="button primary" to={`${base}/scheduling`}>
+            Open Scheduling
+          </Link>
+        </div>
+        <p>
+          {schedulingAttention}{" "}
+          {org.schedule ? "preview events" : "upcoming events"} require
+          attention.{" "}
+          {org.schedule?.status === "draft"
+            ? "Draft assignments do not affect the coverage totals above until published."
+            : "Coverage totals above use current assignments."}
+        </p>
+      </section>
       <div className="dashboard-grid">
         <section className="panel">
           <div className="section-heading">
@@ -145,9 +181,11 @@ export default function Dashboard() {
             </Link>
             <Link to={`${base}/scheduling`}>
               <strong>
-                Generate schedule <span className="badge">Coming Soon</span>
+                Generate schedule <span aria-hidden="true">↗</span>
               </strong>
-              <span>Review assignments in a future iteration.</span>
+              <span>
+                Configure, review, adjust, and publish a simulated schedule.
+              </span>
             </Link>
           </div>
         </section>
@@ -158,7 +196,7 @@ export default function Dashboard() {
             <p className="eyebrow">RECENT CHANGES</p>
             <h2>Coordinator activity</h2>
           </div>
-          <span className="muted">Scheduling activity · Coming Soon</span>
+          <span className="muted">Event, profile, and scheduling changes</span>
         </div>
         {org.activity.length ? (
           <ul className="activity-list">

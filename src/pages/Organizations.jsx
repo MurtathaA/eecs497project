@@ -28,7 +28,7 @@ function EntryLayout({ children }) {
         {children}
       </main>
       <footer>
-        <span>Priority 1 · A clickable, low-fidelity prototype</span>
+        <span>Priority 2 · A clickable, low-fidelity prototype</span>
         <span>All data stays in this browser.</span>
       </footer>
     </div>

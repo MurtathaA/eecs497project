@@ -1,39 +1,51 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { createDemoData, STORAGE_KEY, uid } from "./model.js";
+import { normalizeData } from "./migration.js";
+import { markSchedulesForReview } from "./scheduling.js";
 
 const StoreContext = createContext(null);
 function loadState() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (
-      saved?.version === 1 &&
-      Array.isArray(saved.organizations) &&
-      saved.organizations.every((org) =>
-        ["events", "volunteers", "accounts", "assignments", "activity"].every(
-          (key) => Array.isArray(org[key]),
-        ),
-      )
-    )
-      return saved;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      const normalized = normalizeData(saved);
+      if (saved.version === 1) {
+        try {
+          if (!localStorage.getItem(`${STORAGE_KEY}-backup-v1`))
+            localStorage.setItem(`${STORAGE_KEY}-backup-v1`, raw);
+        } catch {
+          /* Migration is still non-destructive if backup storage is full. */
+        }
+      }
+      return { data: normalized, recoveryError: false };
+    }
   } catch {
-    /* A malformed or blocked storage entry must not prevent startup. */
+    // Leave unreadable storage intact; only an explicit reset may replace it.
+    return { data: createDemoData(), recoveryError: true };
   }
-  return createDemoData();
+  return { data: createDemoData(), recoveryError: false };
 }
 
 export function StoreProvider({ children }) {
-  const [data, setData] = useState(loadState);
+  const [initial] = useState(loadState);
+  const [data, setData] = useState(initial.data);
+  const [recoveryError, setRecoveryError] = useState(initial.recoveryError);
   const [message, setMessage] = useState("");
   const [storageError, setStorageError] = useState(false);
   useEffect(() => {
+    if (recoveryError) {
+      setStorageError(true);
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [data]);
+  }, [data, recoveryError]);
   const updateOrganization = (id, transform, activity) => {
     const record = activity
       ? { id: uid(), text: activity, at: new Date().toISOString() }
@@ -42,7 +54,7 @@ export function StoreProvider({ children }) {
       ...current,
       organizations: current.organizations.map((org) => {
         if (org.id !== id) return org;
-        const next = transform(org);
+        const next = markSchedulesForReview(transform(org));
         return record
           ? { ...next, activity: [record, ...next.activity].slice(0, 30) }
           : next;
@@ -55,6 +67,7 @@ export function StoreProvider({ children }) {
       organizations: [...current.organizations, organization],
     }));
   const reset = () => {
+    setRecoveryError(false);
     setData(createDemoData());
     setMessage(
       "Demo data reset. Your original sample organization has been restored.",
@@ -70,6 +83,7 @@ export function StoreProvider({ children }) {
         message,
         setMessage,
         storageError,
+        recoveryError,
       }}
     >
       {children}

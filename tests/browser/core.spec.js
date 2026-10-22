@@ -39,7 +39,7 @@ test("organization creation is isolated, persistent, and reset is confirmed", as
   await page.getByRole("link", { name: "Switch organization" }).click();
   await page.getByRole("link", { name: /Open Ann Arbor/ }).click();
   await expect(
-    page.getByRole("link", { name: /Volunteer profiles 7/ }),
+    page.getByRole("link", { name: /Volunteer profiles 16/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Reset Demo Data" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -241,7 +241,6 @@ test("future navigation is clearly marked and mobile layout stays inside viewpor
   await expect(page.getByRole("main")).toBeFocused();
   expect(page.url()).toBe(currentUrl);
   for (const name of [
-    "Scheduling Coming Soon",
     "Notifications Coming Soon",
     "Reports Coming Soon",
     "Organization Settings Coming Soon",
@@ -257,14 +256,19 @@ test("future navigation is clearly marked and mobile layout stays inside viewpor
     .getByRole("button", { name: "Calendar view", exact: true })
     .click();
   await expect(page.locator(".calendar-grid")).toBeVisible();
-  await page.screenshot({ path: "test-results/calendar-mobile.png", fullPage: true });
+  await page.screenshot({
+    path: "test-results/calendar-mobile.png",
+    fullPage: true,
+  });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
   await page.getByRole("link", { name: "Volunteers", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Volunteer Directory", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Volunteer Directory", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
