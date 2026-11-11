@@ -4,3 +4,10 @@ playwright-report/
 test-results/
 .DS_Store
 *.local
+
+# Python backend
+venv/
+__pycache__/
+*.db
+*.sqlite3
+.env
