@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const storageKey = "eecs497-volunteer-desk-v1";
 async function openSample(page) {
-  await page.goto("/");
+  await page.goto("/#/demo");
   await page.getByRole("link", { name: /Open Ann Arbor/ }).click();
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true }),
@@ -57,17 +57,17 @@ test("approved group separation survives unrelated publication and reload, but n
   expect(second.publishedSchedule.eventIds).toEqual(["e2"]);
   expect(second.publishedSchedule.overrides).toEqual([]);
   expect(second.publishedOverrides).toEqual(first.publishedOverrides);
-  await page.goto("/#/org/community/events/e1");
+  await page.goto("/#/demo/org/community/events/e1");
   await expect(page.getByText("No blocking issues found in this event’s current assignments.")).toBeVisible();
   await page.reload();
   await expect(page.getByText("No blocking issues found in this event’s current assignments.")).toBeVisible();
   expect((await readOrg(page)).publishedOverrides).toEqual(first.publishedOverrides);
-  await page.goto("/#/org/community/volunteers/v1");
+  await page.goto("/#/demo/org/community/volunteers/v1");
   await expect(page.getByText(/required group members are separated/)).toHaveCount(0);
 
   // Invalidate through the actual group editor, restore membership, and reload.
   for (const restore of [false, true]) {
-    await page.goto("/#/org/community/groups/g1/edit");
+    await page.goto("/#/demo/org/community/groups/g1/edit");
     await page.getByRole("checkbox", { name: /Emma Smith/ }).setChecked(restore);
     await page.getByRole("checkbox", { name: /Casey Bell/ }).setChecked(!restore);
     await page.getByRole("button", { name: "Save scheduling group", exact: true }).click();
@@ -76,7 +76,7 @@ test("approved group separation survives unrelated publication and reload, but n
   }
   await page.reload();
   expect((await readOrg(page)).publishedOverrides).toEqual([]);
-  await page.goto("/#/org/community/events/e1");
+  await page.goto("/#/demo/org/community/events/e1");
   await expect(page.getByText(/required group members are separated/)).toBeVisible();
 });
 
@@ -87,7 +87,7 @@ test("availability, groups, simulated review, manual changes, override, publicat
   page.on("pageerror", (error) => errors.push(error.message));
   await openSample(page);
   const firstEvent = (await readOrg(page)).events.find((e) => e.id === "e1");
-  await page.goto("/#/org/community/volunteers/v6");
+  await page.goto("/#/demo/org/community/volunteers/v6");
   await page
     .getByRole("link", { name: "Edit availability", exact: true })
     .click();
@@ -109,7 +109,7 @@ test("availability, groups, simulated review, manual changes, override, publicat
     page.getByRole("heading", { name: "Sam Rivera", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/1 date exceptions/)).toBeVisible();
-  await page.goto("/#/org/community/groups");
+  await page.goto("/#/demo/org/community/groups");
   await page
     .getByRole("link", { name: "+ Create scheduling group", exact: true })
     .click();
@@ -222,12 +222,12 @@ test("availability, groups, simulated review, manual changes, override, publicat
     ),
   ).toBe(false);
   const count = published.assignments.filter((a) => a.eventId === "e1").length;
-  await page.goto("/#/org/community/events/e1");
+  await page.goto("/#/demo/org/community/events/e1");
   await expect(page.locator(".coverage-large")).toContainText(`${count} / 6`);
   await expect(
     page.getByRole("heading", { name: "Assigned volunteers", exact: true }),
   ).toBeVisible();
-  await page.goto("/#/org/community/volunteers/v1");
+  await page.goto("/#/demo/org/community/volunteers/v1");
   await expect(
     page.getByRole("link", {
       name: "Community Food Distribution",
@@ -323,7 +323,7 @@ test("Priority 1 local data migrates without reseeding or dropping user records"
     },
     { key: storageKey, data: legacy },
   );
-  await page.goto("/");
+  await page.goto("/#/demo");
   await page
     .getByRole("link", { name: "Open Legacy Community", exact: false })
     .click();
@@ -368,7 +368,7 @@ test("profile changes mark a draft for review and group deletion keeps the peopl
   await page
     .getByRole("button", { name: "Generate Schedule", exact: true })
     .click();
-  await page.goto("/#/org/community/volunteers/v3/edit");
+  await page.goto("/#/demo/org/community/volunteers/v3/edit");
   await page.getByLabel("Qualification tags").fill("event-lead, food-safety");
   await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await scheduling(page);
@@ -382,7 +382,7 @@ test("profile changes mark a draft for review and group deletion keeps the peopl
     }),
   ).toBeDisabled();
   const count = (await readOrg(page)).volunteers.length;
-  await page.goto("/#/org/community/groups");
+  await page.goto("/#/demo/org/community/groups");
   await page.getByRole("button", { name: "Remove group", exact: true }).click();
   await page
     .getByRole("dialog")
@@ -435,7 +435,7 @@ test("unreadable browser data is preserved until an explicit confirmed reset", a
     if (!localStorage.getItem(key))
       localStorage.setItem(key, "unreadable existing entry");
   }, storageKey);
-  await page.goto("/");
+  await page.goto("/#/demo");
   await expect(page.getByRole("alert")).toContainText(
     "The original entry is preserved",
   );

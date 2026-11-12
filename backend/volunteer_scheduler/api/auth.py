@@ -1,9 +1,10 @@
 """Same-origin session authentication; there is no public registration route."""
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 from flask_wtf.csrf import generate_csrf
 
+from ..extensions import limiter
 from ..security import APIError
 from ..services.authentication import end_session, public_user, start_session, verify_credentials
 from ..services.authorization import require_authenticated
@@ -17,6 +18,7 @@ def csrf_token():
 
 
 @bp.post("/login")
+@limiter.limit(lambda: current_app.config["LOGIN_RATE_LIMIT"])
 def login():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get("email"), str) or not isinstance(data.get("password"), str):

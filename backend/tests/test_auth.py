@@ -478,6 +478,7 @@ def test_production_cookie_and_security_defaults(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("SECRET_KEY", "test-only-production-key-of-at-least-32-characters")
     monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")
+    monkeypatch.setenv("RATELIMIT_STORAGE_URI", "redis://localhost:6379/0")
     app = create_app({"TESTING": True})
     response = app.test_client().get("/api/auth/csrf", base_url="https://localhost")
     cookie = response.headers["Set-Cookie"]

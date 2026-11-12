@@ -3,7 +3,7 @@
 from flask import Flask, jsonify
 
 from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config, validate_config
-from .extensions import csrf, db, login_manager, migrate
+from .extensions import csrf, db, limiter, login_manager, migrate
 from .security import init_security
 
 
@@ -19,6 +19,7 @@ def create_app(test_config=None):
     validate_config(app)
     init_security(app)
     csrf.init_app(app)
+    limiter.init_app(app)
 
     if app.config["SQLALCHEMY_DATABASE_URI"] == DEFAULT_DATABASE_URI:
         (PROJECT_ROOT / "var").mkdir(parents=True, exist_ok=True)

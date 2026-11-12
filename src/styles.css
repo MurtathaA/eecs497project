@@ -1668,3 +1668,9 @@ dialog .actions {
     padding: 16px;
   }
 }
+
+.login-panel { max-width: 480px; margin: 3rem auto; }
+.login-panel .field { margin-bottom: 1rem; }
+.demo-entry { margin-top: 3rem; color: var(--muted); }
+.demo-banner { margin: 0; }
+@media (max-width: 600px) { .login-panel { margin: 1rem auto; } .entry-header { flex-wrap: wrap; gap: 12px; } }

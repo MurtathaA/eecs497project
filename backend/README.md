@@ -62,6 +62,7 @@ export SQLALCHEMY_DATABASE_URI='postgresql+psycopg://user:password@localhost/vol
 export APP_ENV=production
 export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 export TRUSTED_HOSTS='volunteer.example.org'
+export RATELIMIT_STORAGE_URI='rediss://user:password@redis.example.org:6379/0'
 export SESSION_COOKIE_SECURE=true
 ```
 
@@ -444,17 +445,84 @@ await client.logout(); // obtains the rotated CSRF token first
 Use `error.code === 'csrf_failed'` to ask the user to retry an action after token
 refresh, rather than blindly retrying mutations. Existing React routes, coordinator
 screens, scheduling, and localStorage data remain independent and unchanged.
-No frontend login screen is added in this milestone.
+The React login screen is now available at `/#/login`; authenticated organization
+discovery uses `/#/organizations` and each workspace shows real membership details.
+The coordinator prototype is isolated at `/#/demo` on the development server only.
 
 Deferred: public registration, invitation delivery, password-recovery emails,
 email verification, MFA, organization/profile grant administration APIs, full CRUD,
-and database-backed scheduling/browser-data import. There is no application-level
-login rate limiter or security audit trail yet; production deployment needs trusted
-edge/shared rate limiting and operational monitoring before public exposure.
-Live PostgreSQL remains untested. The next milestone should add a login UI and
+and database-backed scheduling/browser-data import. There is no security audit trail yet; production deployment still needs operational
+monitoring. Login rate limiting is now implemented as described below.
+Live PostgreSQL remains untested. The next milestone should add
 organization-scoped services/CRUD using these guards, with explicit grant-management
 policy and authorization tests, while keeping browser migration a separate task.
 
 The CSRF and cookie defaults follow the maintained
 [Flask-WTF CSRF documentation](https://flask-wtf.readthedocs.io/en/1.2.x/csrf/) and
 [Flask security guidance](https://flask.palletsprojects.com/en/stable/web-security/).
+
+## React workspace development and login throttling
+
+From the repository root in WSL:
+
+```sh
+source .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
+python -m flask --app backend/volunteer_scheduler db upgrade
+python -m flask --app backend/volunteer_scheduler auth create-user --email coordinator@example.org --display-name 'Coordinator'
+python -m flask --app backend/volunteer_scheduler shell
+```
+
+In the shell, explicitly create an organization if needed (browser demo records
+are not copied), then note its ID:
+
+```python
+from volunteer_scheduler.extensions import db
+from volunteer_scheduler.models import Organization
+organization = Organization(name='My Organization', timezone='America/New_York')
+db.session.add(organization)
+db.session.commit()
+print(organization.id)
+```
+
+After exiting the shell:
+
+```sh
+python -m flask --app backend/volunteer_scheduler auth grant-coordinator --email coordinator@example.org --organization-id ORGANIZATION_ID
+python -m flask --app backend/volunteer_scheduler run --host 127.0.0.1 --port 5000
+# Separate terminal, repository root:
+npm run dev
+```
+
+Open `http://localhost:5173/#/login`. The workspace lists only active database
+memberships; no localStorage records are shown. Login preserves an intended
+workspace destination, restores the server session across refresh, and reports
+network outages separately from unauthorized access. Logout waits for the server
+before clearing authenticated state. The Vite development-only demo is at
+`/#/demo`; it is absent in production builds and never serves authenticated data.
+
+Flask-Limiter now limits every CSRF-valid login attempt (including successes and
+malformed input) by `request.remote_addr`, independent of email/account existence.
+CSRF runs first and is not exempted. Limits return JSON HTTP 429 with Retry-After.
+
+| Setting | Development default | Production requirement |
+| --- | --- | --- |
+| `LOGIN_RATE_LIMIT` | `10 per minute;100 per hour` | Valid positive limits |
+| `RATELIMIT_STORAGE_URI` | `memory://` | Explicit `redis://...` or `rediss://...` shared by all workers |
+| `API_PROXY_TARGET` (Vite only) | `http://127.0.0.1:5000` | Development/test override only; deployed `/api` routing belongs to the web server |
+
+Production fails startup if a shared Redis URI is missing, limiting is disabled,
+or in-memory fallback/error swallowing is enabled. Redis outages fail closed
+with a generic server error rather than silently removing the throttle. Redis is
+not required for basic development. Install the requirements (including the Redis
+client), configure a reachable shared Redis service, and use TLS/authentication
+as appropriate. Live Redis integration has not been verified here. Configure a
+trusted proxy/WSGI server to supply the genuine remote address; arbitrary
+X-Forwarded-For headers are not trusted. Behind the local Vite proxy, all browsers
+share the proxy's IP limit. Do not use per-process memory counters in production.
+
+`npm run test:e2e` now starts a temporary-database backend on port 5058 and Vite on
+5173, provisions a random test-only account, and runs a real browser login/workspace/
+refresh/logout flow. Both ports must be free; existing servers are not reused.
+The additional UI failure-state tests intercept API responses in the browser;
+the real flow keeps authentication, CSRF, and authorization fully enabled.

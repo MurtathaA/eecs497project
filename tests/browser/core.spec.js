@@ -1,14 +1,14 @@
 import { test, expect } from "@playwright/test";
 
 async function openDemo(page) {
-  await page.goto("/");
+  await page.goto("/#/demo");
   await page.getByRole("link", { name: /Open Ann Arbor/ }).click();
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
 }
 async function createOrganization(page, name = "Test Community") {
-  await page.goto("/");
+  await page.goto("/#/demo");
   await page.getByRole("link", { name: "+ Create organization" }).click();
   await page.getByLabel("Organization name").fill(name);
   await page.getByLabel("Contact email").fill("coordinator@example.org");

@@ -1,266 +1,96 @@
-import { useState } from "react";
-import {
-  Link,
-  NavLink,
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-  useNavigate,
-} from "react-router-dom";
-import { useOrganization, useStore } from "./state/Store.jsx";
-import { ConfirmDialog, PageHeading, RouteFocus } from "./components/UI.jsx";
-import {
-  OrganizationForm,
-  OrganizationSelection,
-} from "./pages/Organizations.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import Scheduling from "./pages/Scheduling.jsx";
-import Availability from "./pages/Availability.jsx";
-import { Groups, GroupForm } from "./pages/Groups.jsx";
-import { EventDetail, EventForm, Events } from "./pages/Events.jsx";
-import {
-  AccountDetail,
-  AccountForm,
-  VolunteerDetail,
-  VolunteerForm,
-  Volunteers,
-} from "./pages/Volunteers.jsx";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
+import { Field, FormError, PageHeading, RouteFocus } from "./components/UI.jsx";
 
-const nav = [
-  ["dashboard", "Dashboard", "01"],
-  ["events", "Events", "02"],
-  ["volunteers", "Volunteers", "03"],
-  ["scheduling", "Scheduling", "04"],
-  ["notifications", "Notifications", "05", true],
-  ["reports", "Reports", "06", true],
-  ["settings", "Organization Settings", "07", true],
-];
-function Shell() {
-  const org = useOrganization();
-  const [resetOpen, setResetOpen] = useState(false);
-  const { reset } = useStore();
+function message(error) {
+  if (error.code === "invalid_credentials") return "Invalid email or password.";
+  if (error.status === 429) return "Too many sign-in attempts. Please wait before trying again.";
+  if (error.code === "csrf_failed") return "Your security token expired. Please try again.";
+  if (error.status === 403 || error.status === 404) return "You do not have access to this organization, or it is unavailable.";
+  return "Unable to contact the service. Please try again.";
+}
+function Login() {
+  const auth = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
-  if (!org) return <Navigate to="/" replace />;
-  const base = `/org/${org.id}`;
-  return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Coordinator navigation">
-        <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            V
-          </span>
-          <span>
-            Volunteer Desk<small>COORDINATOR WORKSPACE</small>
-          </span>
-        </Link>
-        <div className="sidebar-label">WORKSPACE</div>
-        <nav>
-          {nav.map(([path, label, number, soon]) => (
-            <NavLink
-              to={`${base}/${path}`}
-              key={path}
-              className={({ isActive }) =>
-                isActive ? "nav-item active" : "nav-item"
-              }
-            >
-              <span className="nav-number" aria-hidden="true">
-                {number}
-              </span>
-              <span>
-                {label}
-                {soon && <small> Coming Soon</small>}
-              </span>
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <Link className="portal-link" to={`${base}/portal`}>
-            Volunteer Portal Preview<small>Coming Soon</small>
-          </Link>
-          <div className="prototype-label">
-            EECS 497 · LOW-FIDELITY PROTOTYPE
-            <br />
-            Priority 2 · Scheduling demonstration
-          </div>
-        </div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <div>
-            <span className="topbar-label">CURRENT ORGANIZATION</span>
-            <strong>{org.name}</strong>
-          </div>
-          <Link to="/" className="button compact">
-            Switch organization
-          </Link>
-          <span className="demo-tag">Demo mode</span>
-        </header>
-        <main id="main-content" tabIndex={-1}>
-          <Outlet />
-        </main>
-        <footer>
-          <span>Local demo · Changes are saved in this browser.</span>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setResetOpen(true)}
-          >
-            Reset Demo Data
-          </button>
-        </footer>
-      </div>
-      {resetOpen && (
-        <ConfirmDialog
-          title="Reset all demo data?"
-          confirmLabel="Reset Demo Data"
-          onCancel={() => setResetOpen(false)}
-          onConfirm={() => {
-            reset();
-            setResetOpen(false);
-            navigate("/");
-          }}
-        >
-          <p>
-            This removes all organizations, events, accounts, and profiles you
-            created in this browser, and restores the original sample data.
-          </p>
-        </ConfirmDialog>
-      )}
-    </div>
-  );
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState("");
+  const intended = location.state?.from;
+  const destination = typeof intended === "string" && (intended === "/organizations" || intended.startsWith("/organizations/")) ? intended : "/organizations";
+  async function submit(event) {
+    event.preventDefault();
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true); setError("");
+    try { await auth.login(email, password); navigate(destination, { replace: true }); }
+    catch (error) { setError(message(error)); }
+    finally { setPassword(""); setBusy(false); pending.current = false; }
+  }
+  return <SessionGate>{auth.status === "authenticated" ? <Navigate to={destination} replace /> : <section className="panel login-panel">
+    <PageHeading title="Sign in" eyebrow="VOLUNTEER DESK">Access your organization workspace.</PageHeading>
+    <form onSubmit={submit} aria-busy={busy}>
+      <FormError error={error} />
+      <Field label="Email" required><input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={busy} /></Field>
+      <Field label="Password" required><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={busy} /></Field>
+      <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+    </form>
+  </section>}</SessionGate>;
 }
-
-const futureDetails = {
-  notifications: [
-    "Notifications",
-    "Notification previews and communication workflows are planned for Priority 3.",
-  ],
-  reports: ["Reports", "Reporting is planned for Priority 3."],
-  settings: [
-    "Organization Settings",
-    "Additional organization settings are planned for Priority 3. Organization contact details are shown on the organization selection screen.",
-  ],
-  portal: [
-    "Volunteer Portal Preview",
-    "The volunteer-facing experience is planned for Priority 3.",
-  ],
-  import: [
-    "Import Volunteers",
-    "Spreadsheet imports are planned for Priority 3. You can create accounts and individual profiles manually now.",
-  ],
-};
-function ComingSoon({ feature }) {
-  const org = useOrganization();
-  const [title, description] = futureDetails[feature];
-  return (
-    <>
-      <PageHeading eyebrow="FUTURE WORKFLOW" title={title}>
-        {description}
-      </PageHeading>
-      <section className="panel coming-soon">
-        <span className="badge">Coming Soon</span>
-        <h2>Planned for a later iteration</h2>
-        <p>
-          This prototype includes the coordinator and scheduling experience.
-          This workflow is intentionally reserved for your review and a future
-          implementation.
-        </p>
-        <div className="actions">
-          <Link className="button primary" to={`/org/${org.id}/dashboard`}>
-            Back to dashboard
-          </Link>
-          {feature === "import" && (
-            <Link className="button" to={`/org/${org.id}/accounts/new`}>
-              Create account manually
-            </Link>
-          )}
-        </div>
-      </section>
-    </>
-  );
+function Layout() {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function logout() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await auth.logout(); navigate("/login", { replace: true }); }
+    catch (error) { setError(message(error)); }
+    finally { setBusy(false); }
+  }
+  return <><header className="entry-header"><Link className="brand" to="/organizations">Volunteer Desk</Link><span>{auth.user.display_name}</span><button disabled={busy} onClick={logout}>{busy ? "Signing out…" : "Sign out"}</button></header>
+    <FormError error={error} /><Outlet /></>;
 }
-function GlobalFeedback() {
-  const { message, setMessage, storageError, recoveryError } = useStore();
-  return (
-    <div className="global-feedback">
-      {storageError && (
-        <div className="notice error" role="alert">
-          {recoveryError
-            ? "Saved data could not be read. The original entry is preserved, and this session uses temporary sample data. Use Reset Demo Data only when you want to replace that entry and resume saving."
-            : "Browser storage is unavailable or full. You can keep working, but your latest changes may not survive a refresh."}
-        </div>
-      )}
-      {message && (
-        <div className="notice success" role="status">
-          <span>{message}</span>
-          <button
-            aria-label="Dismiss message"
-            type="button"
-            onClick={() => setMessage("")}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-    </div>
-  );
+function useResource(path) {
+  const { client } = useAuth();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState({ path: null });
+  useEffect(() => {
+    let active = true;
+    client.request(path).then((data) => { if (active) setResult({ path, data }); })
+      .catch((error) => { if (active) setResult({ path, error }); });
+    return () => { active = false; };
+  }, [path, attempt, client]);
+  return { ...(result.path === path ? result : {}), retry: () => { setResult({}); setAttempt((value) => value + 1); } };
 }
-
+function ResourceState({ resource, children }) {
+  if (resource.error) return <div role="alert" className="notice error">{message(resource.error)} <button onClick={resource.retry}>Try again</button></div>;
+  if (!resource.data) return <p role="status">Loading workspace…</p>;
+  return children;
+}
+function Organizations() {
+  const resource = useResource("/api/organizations");
+  return <><PageHeading title="Your organizations">Organizations available through your current membership.</PageHeading><ResourceState resource={resource}>
+    {resource.data?.organizations.length === 0 ? <section className="panel"><h2>No organization memberships</h2><p>Ask an organization coordinator to arrange membership.</p></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}><h2>{org.name}</h2><p>{org.description}</p><Link className="button primary" to={`/organizations/${encodeURIComponent(org.id)}`}>Open workspace</Link></article>)}</div>}
+  </ResourceState></>;
+}
+function Workspace() {
+  const { organizationId } = useParams();
+  const organization = useResource(`/api/organizations/${encodeURIComponent(organizationId)}`);
+  const membership = useResource(`/api/organizations/${encodeURIComponent(organizationId)}/memberships/me`);
+  const resource = { data: organization.data && membership.data, error: organization.error || membership.error, retry: () => { organization.retry(); membership.retry(); } };
+  return <><Link to="/organizations">← Your organizations</Link><ResourceState resource={resource}>
+    <PageHeading title={organization.data?.organization.name} eyebrow="ORGANIZATION WORKSPACE" />
+    <section className="panel"><h2>Your membership</h2><p>Role: <strong>{membership.data?.membership.role}</strong></p><p>Timezone: {organization.data?.organization.timezone}</p><p>{organization.data?.organization.description}</p><p>Event, volunteer, and scheduling workflows are not available in this workspace yet.</p><Link className="button" to="/organizations">Switch organization</Link></section>
+  </ResourceState></>;
+}
 export default function App() {
-  return (
-    <>
-      <a
-        className="skip-link"
-        href="#main-content"
-        onClick={(event) => {
-          event.preventDefault();
-          document.getElementById("main-content")?.focus();
-        }}
-      >
-        Skip to main content
-      </a>
-      <GlobalFeedback />
-      <Routes>
-        <Route path="/" element={<OrganizationSelection />} />
-        <Route path="/organizations/new" element={<OrganizationForm />} />
-        <Route path="/org/:orgId" element={<Shell />}>
-          <Route path="scheduling" element={<Scheduling />} />
-          <Route path="groups" element={<Groups />} />
-          <Route path="groups/new" element={<GroupForm />} />
-          <Route path="groups/:groupId/edit" element={<GroupForm />} />
-          <Route
-            path="volunteers/:volunteerId/availability"
-            element={<Availability />}
-          />
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="events" element={<Events />} />
-          <Route path="events/new" element={<EventForm />} />
-          <Route path="events/:eventId" element={<EventDetail />} />
-          <Route path="events/:eventId/edit" element={<EventForm />} />
-          <Route path="volunteers" element={<Volunteers />} />
-          <Route path="volunteers/new" element={<VolunteerForm />} />
-          <Route path="volunteers/:volunteerId" element={<VolunteerDetail />} />
-          <Route
-            path="volunteers/:volunteerId/edit"
-            element={<VolunteerForm />}
-          />
-          <Route path="accounts/new" element={<AccountForm />} />
-          <Route path="accounts/:accountId" element={<AccountDetail />} />
-          <Route path="accounts/:accountId/edit" element={<AccountForm />} />
-          {Object.keys(futureDetails).map((feature) => (
-            <Route
-              key={feature}
-              path={feature}
-              element={<ComingSoon feature={feature} />}
-            />
-          ))}
-          <Route path="*" element={<Navigate to="dashboard" replace />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <RouteFocus />
-    </>
-  );
+  return <AuthProvider><div className="entry-layout"><main id="main-content" className="entry-main" tabIndex={-1}>
+    <Routes><Route path="/login" element={<Login />} /><Route element={<ProtectedRoute />}><Route element={<Layout />}><Route path="/organizations" element={<Organizations />} /><Route path="/organizations/:organizationId" element={<Workspace />} /></Route></Route><Route path="*" element={<Navigate to="/organizations" replace />} /></Routes>
+    {import.meta.env.DEV && <p className="demo-entry"><a href="#/demo">Open local development demo</a> · Fictional browser data, separate from your account.</p>}
+  </main></div><RouteFocus /></AuthProvider>;
 }

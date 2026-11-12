@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. An optional Flask backend provides session authentication, organization-scoped access, and core database models; the React prototype remains independent of it. See [backend setup and development](backend/README.md).
+An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** The preserved development demo runs in the browser with fictional data and localStorage persistence. The main React application now signs into Flask and displays authorized database organizations. The local coordinator prototype remains separate. See [backend setup and development](backend/README.md).
 
 ## Run locally
 
@@ -11,7 +11,9 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite, normally **http://localhost:5173**. For a production build and local preview:
+Start Flask as described in [backend/README.md](backend/README.md), then open **http://localhost:5173/#/login**. Sign in with a CLI-provisioned user to discover database organizations and enter a read-only workspace.
+
+The preserved prototype is available only on the Vite development server at **http://localhost:5173/#/demo**. Its localStorage key, fictional records, and coordinator workflows are unchanged. It is disabled in production builds. For a production build and local preview:
 
 ```sh
 npm run build
@@ -86,7 +88,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright starts and stops Vite automatically. Linux hosts may need browser system libraries; Playwright reports missing dependencies at launch. Browser binaries are development tools and are not included in the built app.
+Playwright starts and stops Vite plus an isolated Flask server automatically. Install backend development dependencies into `.venv` first. Its temporary SQLite database and randomly provisioned test password never use developer credentials. Linux hosts may need browser system libraries; Playwright reports missing dependencies at launch. Browser binaries are development tools and are not included in the built app.
 
 Model tests cover Priority 1 derived counts and isolation plus weekly availability, exceptions, strict overlap endpoints, exclusions, groups, atomic placements, qualification/capacity checks, deterministic ordering, fairness, manual replacement/removal, group overrides, stale drafts, publication, and non-destructive migration.
 
@@ -130,3 +132,23 @@ src/
 - Spreadsheet import, notifications, reports, additional organization settings, and the volunteer portal remain **Coming Soon**. No Priority 3 workflow has been implemented.
 
 Review the scheduling and exception-handling experience before authorizing further work. Priority 3 should begin only after explicit approval.
+
+## Authenticated workspace
+
+Sign in at `/#/login`; active database memberships appear at `/#/organizations`.
+Entering `/#/organizations/<id>` fetches real organization and membership details.
+Event/volunteer CRUD and scheduling are not implemented in this workspace.
+Session restore uses Flask cookies and `/api/auth/me`, never a local login flag.
+Expired/revoked sessions return to login; service outages show a retry state.
+Successful logout revokes the server session. Failed logout keeps the authenticated
+view and reports an error. Login and logout both use the API client's CSRF token.
+Passwords and tokens are never persisted in browser storage.
+
+`src/auth/Auth.jsx` holds session status and exposes the shared API client.
+`src/App.jsx` implements login, guards, discovery, and the read-only workspace.
+`src/PrototypeApp.jsx` preserves the existing coordinator app under the development
+router basename `/demo`. Its StoreProvider mounts only in that branch.
+
+Login throttling defaults to 10 attempts/minute and 100/hour per client IP.
+Local development uses memory storage; production startup requires a configured
+shared Redis store. See backend documentation for deployment requirements.
