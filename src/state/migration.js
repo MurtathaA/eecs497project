@@ -1,4 +1,5 @@
 import { emptyAvailability } from "./availability.js";
+import { reconcilePublishedOverrides } from "./scheduling.js";
 
 // Keep the v1 storage key. Normalize saved records in place by shape, without
 // reseeding, guessing availability, changing IDs, or discarding assignments.
@@ -8,7 +9,7 @@ export function normalizeData(data) {
   return {
     ...data,
     version: 2,
-    organizations: data.organizations.map((org) => ({
+    organizations: data.organizations.map((org) => reconcilePublishedOverrides({
       ...org,
       events: (org.events || []).map((event) => ({
         ...event,
@@ -32,6 +33,8 @@ export function normalizeData(data) {
       schedulingGroups: org.schedulingGroups || [],
       schedule: org.schedule || null,
       publishedSchedule: org.publishedSchedule || null,
-    })),
+    }, Object.hasOwn(org, "publishedOverrides")
+      ? org.publishedOverrides
+      : org.publishedSchedule?.overrides || [])),
   };
 }

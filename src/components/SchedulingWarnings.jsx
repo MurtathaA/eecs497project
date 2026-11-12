@@ -7,7 +7,7 @@ export default function SchedulingWarnings({ org, event }) {
     org,
     org.assignments,
     [event.id],
-    org.publishedSchedule?.overrides || [],
+    org.publishedOverrides || [],
     { requireOpen: false },
   );
   return (

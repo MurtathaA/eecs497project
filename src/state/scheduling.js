@@ -34,14 +34,14 @@ export function saveGroup(org, group) {
     name: group.name.trim(),
     rule: "required-together",
   };
-  return {
+  return reconcilePublishedOverrides({
     ...org,
     schedulingGroups: org.schedulingGroups.some((item) => item.id === group.id)
       ? org.schedulingGroups.map((item) =>
           item.id === group.id ? saved : item,
         )
       : [...org.schedulingGroups, saved],
-  };
+  });
 }
 export function timeOverlap(a, b) {
   return (
@@ -116,11 +116,11 @@ export function markSchedulesForReview(org) {
     schedule && schedule.inputSignature !== signature
       ? { ...schedule, needsReview: true }
       : schedule;
-  return {
+  return reconcilePublishedOverrides({
     ...org,
     schedule: mark(org.schedule),
     publishedSchedule: mark(org.publishedSchedule),
-  };
+  });
 }
 export const combinedAssignments = (org, schedule) => [
   ...org.assignments.filter((a) => !schedule.eventIds.includes(a.eventId)),
@@ -203,6 +203,32 @@ function separationRecords(org, assignments, eventIds) {
     }),
   );
 }
+
+// Only this organization-level list authorizes current published separations.
+// Schedule overrides remain snapshots of decisions made in that run. Prune on
+// every organization edit so a removed approval cannot revive if inputs revert.
+export function reconcilePublishedOverrides(
+  org,
+  overrides = org.publishedOverrides || [],
+) {
+  const applicable = new Set(
+    separationRecords(
+      org,
+      org.assignments,
+      org.events.map((event) => event.id),
+    ).map((record) => record.key),
+  );
+  const seen = new Set();
+  return {
+    ...org,
+    publishedOverrides: overrides.filter((override) => {
+      if (!applicable.has(override.key) || seen.has(override.key)) return false;
+      seen.add(override.key);
+      return true;
+    }),
+  };
+}
+
 export function assignmentIssues(
   org,
   assignments,
@@ -445,6 +471,9 @@ export function adjustSchedule(
 }
 
 export function previewSummary(org, schedule) {
+  const overrides = schedule.status === "published"
+    ? org.publishedOverrides || []
+    : schedule.overrides;
   const events = schedule.eventIds
     .map((id) => org.events.find((e) => e.id === id))
     .filter(Boolean);
@@ -454,7 +483,7 @@ export function previewSummary(org, schedule) {
     org,
     combinedAssignments(org, schedule),
     schedule.eventIds,
-    schedule.overrides,
+    overrides,
   );
   const full = events.filter(
     (event) =>
@@ -466,7 +495,7 @@ export function previewSummary(org, schedule) {
       schedule.assignments.filter((a) => a.eventId === event.id).length <
         requiredCount(event) ||
       issues.some((issue) => issue.eventId === event.id) ||
-      schedule.overrides.some((override) => override.eventId === event.id),
+      overrides.some((override) => override.eventId === event.id),
   ).length;
   return {
     required,
@@ -488,7 +517,17 @@ export function publishSchedule(org, schedule, { now = new Date() } = {}) {
     );
   const summary = previewSummary(org, schedule);
   if (summary.issues.length) throw new Error(summary.issues[0].message);
-  const next = { ...org, assignments: combinedAssignments(org, schedule) };
+  const next = reconcilePublishedOverrides(
+    { ...org, assignments: combinedAssignments(org, schedule) },
+    [
+      ...(org.publishedOverrides || []).filter(
+        (override) => !schedule.eventIds.includes(override.eventId),
+      ),
+      ...schedule.overrides.filter((override) =>
+        schedule.eventIds.includes(override.eventId),
+      ),
+    ],
+  );
   const published = {
     ...schedule,
     status: "published",

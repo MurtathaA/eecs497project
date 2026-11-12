@@ -394,7 +394,15 @@ export default function Scheduling() {
   const { updateOrganization, setMessage } = useStore();
   const [params] = useSearchParams();
   const upcoming = eligibleEvents(org);
-  const schedule = org.schedule;
+  const schedule =
+    org.schedule?.status === "published"
+      ? {
+          ...org.schedule,
+          overrides: (org.publishedOverrides || []).filter((override) =>
+            org.schedule.eventIds.includes(override.eventId),
+          ),
+        }
+      : org.schedule;
   const [selected, setSelected] = useState(
     () => schedule?.eventIds || upcoming.map((e) => e.id),
   );

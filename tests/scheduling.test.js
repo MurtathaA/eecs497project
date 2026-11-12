@@ -87,6 +87,128 @@ const generate = (org) =>
     { now: clock },
   );
 
+function publishedSeparation() {
+  let org = saveGroup(fixture(), {
+    id: "g", name: "Together", memberVolunteerIds: ["a", "b"],
+  });
+  org.events.push({ ...structuredClone(org.events[0]), id: "e2", date: "2099-06-02" });
+  const draft = generateSchedule(org, ["e1"], { now: clock });
+  const assignment = draft.assignments.find((a) => a.volunteerId === "b");
+  const confirmed = adjustSchedule(org, draft, {
+    assignmentId: assignment.id, eventId: "e1", roleId: "r1", volunteerId: null,
+  }, true).schedule;
+  return publishSchedule(org, confirmed, { now: clock });
+}
+
+test("approved separation survives unrelated publication without changing assignments or warnings", () => {
+  const first = publishedSeparation();
+  const before = structuredClone(first.assignments.filter((a) => a.eventId === "e1"));
+  const approved = first.publishedSchedule.overrides;
+  const second = publishSchedule(first,
+    generateSchedule(first, ["e2"], { now: clock }), { now: clock });
+  assert.deepEqual(second.assignments.filter((a) => a.eventId === "e1"), before);
+  assert.deepEqual(second.publishedOverrides, approved);
+  assert.deepEqual(assignmentIssues(second, second.assignments, ["e1"], second.publishedOverrides), []);
+  const reloaded = normalizeData(JSON.parse(JSON.stringify({ organizations: [second] })));
+  assert.deepEqual(reloaded.organizations[0].publishedOverrides, approved);
+});
+
+test("republishing the original event removes its obsolete approval and draft edits stay separate", () => {
+  const org = publishedSeparation();
+  const before = structuredClone(org);
+  const fresh = generateSchedule(org, ["e1"], { now: clock });
+  assert.deepEqual(fresh.overrides, []);
+  assert.deepEqual(org, before);
+  const next = publishSchedule(org, fresh, { now: clock });
+  assert.deepEqual(next.publishedOverrides, []);
+  assert.equal(next.assignments.filter((a) => a.eventId === "e1").length, 2);
+  assert.deepEqual(normalizeData({ organizations: [next] }).organizations[0].publishedOverrides, []);
+});
+
+test("membership changes permanently invalidate approvals even when membership is restored", () => {
+  const org = publishedSeparation();
+  const group = org.schedulingGroups[0];
+  const changed = saveGroup(org, { ...group, memberVolunteerIds: ["a", "c"] });
+  assert.deepEqual(changed.publishedOverrides, []);
+  const restored = saveGroup(changed, group);
+  const loaded = normalizeData(JSON.parse(JSON.stringify({ organizations: [restored] }))).organizations[0];
+  assert.deepEqual(loaded.publishedOverrides, []);
+  assert.ok(assignmentIssues(loaded, loaded.assignments, ["e1"], loaded.publishedOverrides)
+    .some((issue) => issue.groupId === "g"));
+  // The old run still records its decision, but cannot authorize current data.
+  assert.equal(loaded.publishedSchedule.overrides.length, 1);
+  assert.ok(previewSummary(loaded, loaded.publishedSchedule).issues.some((issue) => issue.groupId === "g"));
+});
+
+test("group removal permanently invalidates its approvals", () => {
+  const org = publishedSeparation();
+  const removed = markSchedulesForReview({ ...org, schedulingGroups: [] });
+  assert.deepEqual(removed.publishedOverrides, []);
+  const restored = markSchedulesForReview({ ...removed, schedulingGroups: org.schedulingGroups });
+  assert.deepEqual(normalizeData({ organizations: [restored] }).organizations[0].publishedOverrides, []);
+});
+
+test("removing a separation prunes approvals and restoring assignments cannot revive them", () => {
+  const org = publishedSeparation();
+  for (const assignments of [[], [...org.assignments, {
+    id: "restored-b", eventId: "e1", roleId: "r1", volunteerId: "b",
+  }]]) {
+    const changed = markSchedulesForReview({ ...org, assignments });
+    assert.deepEqual(changed.publishedOverrides, []);
+    const restored = markSchedulesForReview({ ...changed, assignments: org.assignments });
+    assert.deepEqual(normalizeData({ organizations: [restored] }).organizations[0].publishedOverrides, []);
+  }
+});
+
+test("a different separation needs new explicit confirmation and cannot use the published approval", () => {
+  const org = publishedSeparation();
+  const draft = generateSchedule(org, ["e1"], { now: clock });
+  const assignment = draft.assignments.find((a) => a.volunteerId === "a");
+  const change = { assignmentId: assignment.id, eventId: "e1", roleId: "r1", volunteerId: null };
+  const unconfirmed = adjustSchedule(org, draft, change);
+  assert.equal(unconfirmed.requiredOverrides.length, 1);
+  assert.notEqual(unconfirmed.requiredOverrides[0].key, org.publishedOverrides[0].key);
+  assert.throws(() => publishSchedule(org, unconfirmed.schedule, { now: clock }), /separated/);
+  assert.equal(org.publishedOverrides.length, 1);
+  const confirmed = adjustSchedule(org, draft, change, true).schedule;
+  const published = publishSchedule(org, confirmed, { now: clock });
+  assert.deepEqual(published.publishedOverrides, confirmed.overrides);
+  assert.deepEqual(published.publishedOverrides[0].presentVolunteerIds, ["b"]);
+});
+
+test("legacy publication approvals migrate with metadata and normalization is idempotent", () => {
+  const org = publishedSeparation();
+  org.publishedSchedule.overrides[0].acknowledgedAt = "2026-01-02T03:04:05.000Z";
+  org.publishedSchedule.overrides[0].reason = "Approved exception";
+  delete org.publishedOverrides;
+  const legacy = { version: 2, organizations: [org] };
+  const before = structuredClone(legacy);
+  const migrated = normalizeData(legacy);
+  assert.deepEqual(legacy, before);
+  assert.deepEqual(migrated.organizations[0].publishedOverrides, org.publishedSchedule.overrides);
+  assert.deepEqual(normalizeData(migrated), migrated);
+  for (const field of ["assignments", "events", "schedulingGroups", "volunteers"])
+    assert.deepEqual(migrated.organizations[0][field], org[field]);
+  // An explicit empty list is authoritative, even with a matching legacy run.
+  migrated.organizations[0].publishedOverrides = [];
+  assert.deepEqual(normalizeData(migrated).organizations[0].publishedOverrides, []);
+});
+
+test("migration drops obsolete legacy approvals, ignores draft acknowledgements and supports empty organizations", () => {
+  const org = publishedSeparation();
+  delete org.publishedOverrides;
+  org.schedulingGroups = [];
+  assert.deepEqual(normalizeData({ organizations: [org] }).organizations[0].publishedOverrides, []);
+  const draftOnly = publishedSeparation();
+  delete draftOnly.publishedOverrides;
+  draftOnly.schedule = { ...draftOnly.schedule, status: "draft" };
+  draftOnly.publishedSchedule = null;
+  assert.deepEqual(normalizeData({ organizations: [draftOnly] }).organizations[0].publishedOverrides, []);
+  const empty = emptyOrganization({ id: "empty" });
+  delete empty.publishedOverrides;
+  assert.deepEqual(normalizeData({ organizations: [empty] }).organizations[0].publishedOverrides, []);
+});
+
 test("weekly availability covers the full event and distinguishes missing information", () => {
   const org = fixture(),
     event = org.events[0],

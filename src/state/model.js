@@ -12,6 +12,7 @@ export const emptyOrganization = (fields) => ({
   schedulingGroups: [],
   schedule: null,
   publishedSchedule: null,
+    publishedOverrides: [],
 });
 
 // Local dates deliberately avoid UTC conversions: all event times are local.

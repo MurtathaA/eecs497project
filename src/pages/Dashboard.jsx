@@ -29,7 +29,7 @@ export default function Dashboard() {
             org,
             org.assignments,
             [event.id],
-            org.publishedSchedule?.overrides || [],
+            org.publishedOverrides || [],
             { requireOpen: false },
           ).length,
       ).length;

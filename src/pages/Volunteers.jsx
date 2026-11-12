@@ -1037,7 +1037,7 @@ export function VolunteerDetail() {
           org,
           org.assignments,
           org.events.map((e) => e.id),
-          org.publishedSchedule?.overrides || [],
+          org.publishedOverrides || [],
           { requireOpen: false },
         )
           .filter(

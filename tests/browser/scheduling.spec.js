@@ -24,6 +24,62 @@ async function scheduling(page) {
   ).toBeVisible();
 }
 
+test("approved group separation survives unrelated publication and reload, but not membership changes", async ({ page }) => {
+  await openSample(page);
+  await scheduling(page);
+  const selectOnly = async (name) => {
+    const boxes = page.getByRole("checkbox", { name: /^Include / });
+    for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).uncheck();
+    await page.getByRole("checkbox", { name: `Include ${name}`, exact: true }).check();
+  };
+  const publish = async () => {
+    await page.getByRole("button", { name: "Approve and Publish Schedule", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm publication", exact: true }).click();
+    await expect(page.locator(".publication-panel h2")).toHaveText("Published schedule");
+  };
+  await selectOnly("Community Food Distribution");
+  await page.getByRole("button", { name: "Generate Schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Remove Emma Smith from Community Food Distribution", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm group override", exact: true }).click();
+  // Draft approval must not affect the current published state.
+  expect((await readOrg(page)).publishedOverrides).toEqual([]);
+  await publish();
+  const first = await readOrg(page);
+  const assignments = first.assignments.filter((a) => a.eventId === "e1");
+  expect(first.publishedOverrides).toHaveLength(1);
+
+  await selectOnly("Riverside Park Cleanup");
+  await page.getByRole("button", { name: "Generate Schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Generate preview", exact: true }).click();
+  await publish();
+  const second = await readOrg(page);
+  expect(second.assignments.filter((a) => a.eventId === "e1")).toEqual(assignments);
+  expect(second.publishedSchedule.eventIds).toEqual(["e2"]);
+  expect(second.publishedSchedule.overrides).toEqual([]);
+  expect(second.publishedOverrides).toEqual(first.publishedOverrides);
+  await page.goto("/#/org/community/events/e1");
+  await expect(page.getByText("No blocking issues found in this event’s current assignments.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("No blocking issues found in this event’s current assignments.")).toBeVisible();
+  expect((await readOrg(page)).publishedOverrides).toEqual(first.publishedOverrides);
+  await page.goto("/#/org/community/volunteers/v1");
+  await expect(page.getByText(/required group members are separated/)).toHaveCount(0);
+
+  // Invalidate through the actual group editor, restore membership, and reload.
+  for (const restore of [false, true]) {
+    await page.goto("/#/org/community/groups/g1/edit");
+    await page.getByRole("checkbox", { name: /Emma Smith/ }).setChecked(restore);
+    await page.getByRole("checkbox", { name: /Casey Bell/ }).setChecked(!restore);
+    await page.getByRole("button", { name: "Save scheduling group", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Scheduling groups", exact: true })).toBeVisible();
+    expect((await readOrg(page)).publishedOverrides).toEqual([]);
+  }
+  await page.reload();
+  expect((await readOrg(page)).publishedOverrides).toEqual([]);
+  await page.goto("/#/org/community/events/e1");
+  await expect(page.getByText(/required group members are separated/)).toBeVisible();
+});
+
 test("availability, groups, simulated review, manual changes, override, publication and persistence", async ({
   page,
 }) => {
