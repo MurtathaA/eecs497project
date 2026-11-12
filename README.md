@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. There is no backend or real authentication.
+An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. An optional Flask backend foundation provides a health API; real authentication is not implemented. See [backend setup and development](backend/README.md).
 
 ## Run locally
 

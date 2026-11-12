@@ -11,3 +11,12 @@ __pycache__/
 *.db
 *.sqlite3
 .env
+
+.venv/
+.pytest_cache/
+backend/var/
+backend/instance/
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3-*
