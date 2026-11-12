@@ -2,6 +2,7 @@
 
 import sqlite3
 
+from flask_wtf.csrf import CSRFProtect
 from flask_login import LoginManager
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
@@ -11,12 +12,14 @@ from sqlalchemy.engine import Engine
 db = SQLAlchemy()
 login_manager = LoginManager()
 migrate = Migrate()
+csrf = CSRFProtect()
 
 
 @login_manager.user_loader
 def load_user(user_id):
-    """No authenticated users exist until the authentication model is implemented."""
-    return None
+    from .services.authentication import load_session_user
+
+    return load_session_user(user_id)
 
 
 @event.listens_for(Engine, "connect")
@@ -26,3 +29,10 @@ def enable_sqlite_foreign_keys(connection, connection_record):
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    from .security import APIError
+
+    raise APIError(401, "authentication_required", "Authentication required.")

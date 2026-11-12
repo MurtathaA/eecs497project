@@ -2,8 +2,9 @@
 
 from flask import Flask, jsonify
 
-from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config
-from .extensions import db, login_manager, migrate
+from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config, validate_config
+from .extensions import csrf, db, login_manager, migrate
+from .security import init_security
 
 
 def create_app(test_config=None):
@@ -14,6 +15,10 @@ def create_app(test_config=None):
         if test_config.get("TESTING"):
             app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
         app.config.update(test_config)
+
+    validate_config(app)
+    init_security(app)
+    csrf.init_app(app)
 
     if app.config["SQLALCHEMY_DATABASE_URI"] == DEFAULT_DATABASE_URI:
         (PROJECT_ROOT / "var").mkdir(parents=True, exist_ok=True)
@@ -26,6 +31,10 @@ def create_app(test_config=None):
     from .api import bp
 
     app.register_blueprint(bp)
+
+    from .cli import auth_cli
+
+    app.cli.add_command(auth_cli)
 
     @app.errorhandler(404)
     def not_found(error):

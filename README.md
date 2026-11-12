@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. An optional Flask backend foundation provides a health API; real authentication is not implemented. See [backend setup and development](backend/README.md).
+An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** Everything runs in the browser, with fictional data and localStorage persistence. An optional Flask backend provides session authentication, organization-scoped access, and core database models; the React prototype remains independent of it. See [backend setup and development](backend/README.md).
 
 ## Run locally
 
@@ -122,7 +122,7 @@ src/
 
 ## Remaining limitations and next review
 
-- No production optimization, backend, database, authentication, calendar integration, email, or SMS. The credential text `password` is illustrative only and is never stored or checked as a credential.
+- The React prototype does not yet connect its pages to backend authentication or database persistence. No production scheduling optimization, calendar integration, email, or SMS. Its illustrative credential text `password` is not a backend credential.
 - Single-day events in the organization's local time; no overnight intervals, travel times, or timezone conversion.
 - Qualification tags are coordinator assertions, not externally verified credentials. No interpretation of natural-language eligibility.
 - One current schedule pair per organization; no full schedule history, cross-device sharing, or multi-tab synchronization.
