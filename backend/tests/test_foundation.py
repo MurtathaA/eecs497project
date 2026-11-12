@@ -10,6 +10,7 @@ from sqlalchemy import inspect, text
 from volunteer_scheduler import create_app
 from volunteer_scheduler.config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config
 from volunteer_scheduler.extensions import db, login_manager
+from volunteer_scheduler.models import __all__ as model_names
 
 
 def test_application_creation(app):
@@ -140,6 +141,8 @@ def test_migration_initialization_is_explicit(tmp_path):
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output
     with app.app_context():
-        assert inspect(db.engine).get_table_names() == ["alembic_version"]
+        assert set(inspect(db.engine).get_table_names()) == {"alembic_version", *db.metadata.tables}
+        assert len(db.metadata.tables) == len(model_names) == 8
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0001_core"
         db.session.remove()
         db.engine.dispose()

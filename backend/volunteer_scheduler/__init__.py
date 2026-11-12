@@ -22,6 +22,7 @@ def create_app(test_config=None):
     login_manager.init_app(app)
     migrate.init_app(app, db, directory=str(PROJECT_ROOT / "migrations"))
 
+    from . import models  # Register metadata; this does not create tables.
     from .api import bp
 
     app.register_blueprint(bp)
