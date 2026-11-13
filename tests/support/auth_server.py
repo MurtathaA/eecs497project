@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.flush()
         db.session.add(OrganizationMembership(user_id=user.id, organization_id='browser-org', role='coordinator'))
         db.session.add(Organization(id='race-org', name='Concurrent Organization', timezone='UTC'))
-        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer', 'workflow']:
+        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer', 'workflow', 'portal-coordinator', 'portal-volunteer']:
             extra = User(id=user_id, email=f'{user_id}@example.invalid', display_name=user_id)
             extra.set_password(password)
             db.session.add(extra)
@@ -70,5 +70,18 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.add(EventRole(id='workflow-clinical',organization_id='workflow-org',event_id='workflow-e1',name='Clinical',required_count=1))
         db.session.flush()
         db.session.add(RoleQualification(organization_id='workflow-org',role_id='workflow-clinical',qualification_id='workflow-q'))
+        db.session.add(Organization(id='portal-org',name='Portal Organization',timezone='America/New_York',email='coordinator@example.invalid'))
+        db.session.flush()
+        db.session.add(OrganizationMembership(user_id='portal-coordinator',organization_id='portal-org',role='coordinator'))
+        db.session.add(OrganizationMembership(user_id='portal-volunteer',organization_id='portal-org',role='volunteer'))
+        db.session.add(VolunteerProfile(id='portal-profile',organization_id='portal-org',name='Portal Volunteer'))
+        db.session.add(VolunteerProfile(id='portal-other',organization_id='portal-org',name='Private Person'))
+        db.session.add(Event(id='portal-event',organization_id='portal-org',name='Community Breakfast',date=date(2035,7,20),start_time=time(9),end_time=time(12),status='open',location='Community Hall',description='Arrive at the front desk'))
+        db.session.flush()
+        db.session.add(EventRole(id='portal-role',organization_id='portal-org',event_id='portal-event',name='Serving',required_count=1))
+        for weekday in range(7):
+            day=AvailabilityDay(organization_id='portal-org',volunteer_id='portal-profile',weekday=weekday)
+            db.session.add(day);db.session.flush()
+            db.session.add(AvailabilityInterval(organization_id='portal-org',day_id=day.id,start_time=time(8),end_time=time(18)))
         db.session.commit()
     app.run(host='127.0.0.1', port=5058, debug=False, use_reloader=False)

@@ -4,7 +4,7 @@ from uuid import UUID, uuid5, NAMESPACE_URL
 from zoneinfo import ZoneInfo
 from ..extensions import db
 from ..models import (Organization, Event, EventRole, VolunteerProfile, SchedulingGroupMember, ScheduleDraft,
-    ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride, SchedulingGroup, EventExclusion)
+    ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride, SchedulingGroup, EventExclusion, VolunteerRequest)
 from ..models.common import utc_now
 from ..security import APIError
 from .scheduling import (lock_inputs, coordinator_actor, get_draft, input_snapshot, fingerprint, draft_is_stale,
@@ -96,7 +96,7 @@ def generate_draft(org,actor,payload,key):
         members={}
         for member in rows(SchedulingGroupMember,org):members.setdefault(member.group_id,[]).append(member.volunteer_id)
         retained,_=publication_context(org,ids)
-        result=generate([event_data(e) for e in eligible(org) if e.id in ids], [{'id':v.id,'name':v.name} for v in rows(VolunteerProfile,org)],list(members.values()),placements(rows(PublishedAssignment,org)),placements(retained),lambda values:validate_assignments(org,values,ids))
+        result=generate([event_data(e) for e in eligible(org) if e.id in ids], [{'id':v.id,'name':v.name} for v in rows(VolunteerProfile,org)],list(members.values()),placements(rows(PublishedAssignment,org)),placements(retained),lambda values:validate_assignments(org,values,ids),requests=placements([r for r in rows(VolunteerRequest,org) if r.status=="requested"]))
         for value in result:db.session.add(ProposedAssignment(organization_id=org,draft_id=row.id,**value))
         db.session.commit();return row
     except Exception:db.session.rollback();raise

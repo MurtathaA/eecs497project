@@ -237,6 +237,9 @@ def edit_event(organization_id, event_id, payload):
             guard_published_lifecycle(organization_id, event_id=event_id)
         from ..models import RoleQualification
         for identity in removals:
+            from ..models import VolunteerRequest
+            if db.session.scalar(db.select(VolunteerRequest.id).where(VolunteerRequest.organization_id == organization_id, VolunteerRequest.role_id == identity).limit(1)):
+                raise APIError(409, "role_request_history", "This role has volunteer request history and cannot be removed.")
             db.session.execute(db.delete(RoleQualification).where(RoleQualification.organization_id == organization_id, RoleQualification.role_id == identity))
             db.session.execute(db.delete(EventRole).where(EventRole.organization_id == organization_id, EventRole.event_id == event_id, EventRole.id == identity))
         for identity, role in roles:

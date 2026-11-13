@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth/Auth.jsx";
 
 export function message(error) {
+  if (error.code === "role_request_history") return "This role has volunteer request history and cannot be removed.";
   if (error.code === "published_assignment_conflict") return "This change conflicts with published assignments. Review the published schedule before changing this record.";
   if (error.code === "invalid_credentials") return "Invalid email or password.";
   if (error.status === 429) return "Too many sign-in attempts. Please wait before trying again.";

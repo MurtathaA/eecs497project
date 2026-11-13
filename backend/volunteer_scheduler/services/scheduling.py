@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from ..extensions import db
 from ..models import (Organization, User, OrganizationMembership, VolunteerProfile, Event, EventRole, AvailabilityDay,
     AvailabilityInterval, Qualification, VolunteerQualification, RoleQualification, SchedulingGroup, SchedulingGroupMember,
-    EventExclusion, ScheduleDraft, ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride)
+    VolunteerRequest, EventExclusion, ScheduleDraft, ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride)
 from ..security import APIError
 from .readiness import availability_days
 from .evaluation import availability_for, qualifications_for
@@ -23,6 +23,7 @@ def coordinator_actor(org, actor):
 def input_snapshot(org):
     # Include actual child inputs as well as revisions, so raw child edits are detectable.
     fields = {
+        VolunteerRequest: ("id", "event_id", "role_id", "volunteer_id", "status", "revision"),
         EventExclusion: ("id", "event_id", "other_event_id"),
         VolunteerProfile: ("id", "revision", "status"), Event: ("id", "revision", "date", "start_time", "end_time", "status", "priority"),
         EventRole: ("id", "event_id", "name", "required_count", "eligibility_description", "eligibility_reviewed"),

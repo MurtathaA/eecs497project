@@ -67,16 +67,16 @@ const availabilityValues = (data) => ({ weekly: data.weekly.map(({ weekday, inte
 function AvailabilitySummary({ data }) {
   return <ul>{data.weekly.map((day) => <li key={day.weekday}>{DAYS[day.weekday]}: {day.intervals.map((interval) => `${interval.start_time}–${interval.end_time}`).join(", ") || "Unavailable"}</li>)}{data.exceptions.map((day) => <li key={day.date}>{day.date}: {day.intervals.map((interval) => `${interval.start_time}–${interval.end_time}`).join(", ") || "Unavailable"}</li>)}</ul>;
 }
-function VolunteerReadinessForm({ organizationId, volunteerId, kind, initial }) {
+export function VolunteerReadinessForm({ organizationId, volunteerId, kind, initial, portal = false }) {
   const { client } = useAuth();
   const [snapshot, setSnapshot] = useState(initial), [form, setForm] = useState(() => kind === "availability" ? availabilityValues(initial) : { qualification_ids: initial.qualification_ids });
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [conflict, setConflict] = useState(false), [draft, setDraft] = useState(null), [notice, setNotice] = useState("");
-  const pending = useRef(false), path = `/api${base(organizationId)}/volunteers/${volunteerId}/${kind}`;
+  const pending = useRef(false), path = portal ? `/api${base(organizationId)}/portal/profiles/${volunteerId}/availability` : `/api${base(organizationId)}/volunteers/${volunteerId}/${kind}`;
   async function save(event) {
     event.preventDefault(); if (pending.current || conflict) return;
     pending.current = true; setBusy(true); setError(""); setNotice("");
     try { const result = await client.request(path, { method: "PATCH", body: { revision: snapshot.revision, ...form } }); setSnapshot(result); setForm(kind === "availability" ? availabilityValues(result) : { qualification_ids: result.qualification_ids }); setNotice("Changes saved."); }
-    catch (failure) { setConflict(failure.code === "stale_revision"); setError(failure.code === "stale_revision" ? "Another coordinator changed this volunteer. Reload the latest version. Your draft is preserved." : failure.code === "validation_error" ? Object.values(failure.fields || {}).join(" ") : message(failure)); }
+    catch (failure) { setConflict(failure.code === "stale_revision"); setError(failure.code === "stale_revision" ? (portal ? "This volunteer profile changed. Reload the latest version. Your draft is preserved." : "Another coordinator changed this volunteer. Reload the latest version. Your draft is preserved.") : failure.code === "validation_error" ? Object.values(failure.fields || {}).join(" ") : message(failure)); }
     finally { pending.current = false; setBusy(false); }
   }
   async function reload() {
@@ -85,7 +85,7 @@ function VolunteerReadinessForm({ organizationId, volunteerId, kind, initial }) 
     catch (failure) { setError(message(failure)); } finally { pending.current = false; setBusy(false); }
   }
   return <><PageHeading title={kind === "availability" ? "Volunteer availability" : "Volunteer qualifications"}>{kind === "availability" ? `Organization timezone: ${snapshot.timezone}. Date exceptions replace the weekly rule. Empty intervals mean unavailable.` : "Coordinator-attested qualifications. No independent verification or expiration tracking is implemented."}</PageHeading>
-    <Link to={`${base(organizationId)}/volunteers/${volunteerId}`}>Back to volunteer</Link>
+    <Link to={portal ? `${base(organizationId)}/portal?profile=${volunteerId}` : `${base(organizationId)}/volunteers/${volunteerId}`}>{portal ? "Back to dashboard" : "Back to volunteer"}</Link>
     <form className="panel organization-form" onSubmit={save}><FormError error={error} />{notice && <p role="status">{notice}</p>}{conflict && <button type="button" disabled={busy} onClick={reload}>Reload latest volunteer data</button>}
       {draft && <details><summary>Previous unsaved draft</summary>{kind === "availability" ? <AvailabilitySummary data={draft} /> : <><p>{draft.qualification_ids.length} qualifications were selected. Review the current selection before saving again.</p><button type="button" disabled={busy} onClick={() => setForm({ qualification_ids: [...draft.qualification_ids] })}>Restore previous unsaved selection</button></>}</details>}
       <fieldset disabled={busy}>{kind === "availability" ? <AvailabilityFields form={form} setForm={setForm} /> : <QualificationPicker key={snapshot.revision} organizationId={organizationId} ids={form.qualification_ids} known={snapshot.qualifications} onChange={(qualification_ids) => setForm({ qualification_ids })} />}</fieldset>

@@ -69,6 +69,21 @@ def set_password(email):
 @click.option("--organization-id", required=True)
 @with_appcontext
 def grant_coordinator(email, organization_id):
+    grant_membership(email, organization_id, "coordinator")
+    click.echo("Coordinator membership granted.")
+
+
+@auth_cli.command("grant-volunteer")
+@click.option("--email", required=True)
+@click.option("--organization-id", required=True)
+@with_appcontext
+def grant_volunteer(email, organization_id):
+    """Add an existing active account; profile access still requires coordinator review."""
+    grant_membership(email, organization_id, "volunteer")
+    click.echo("Volunteer membership granted; a coordinator must grant profile access separately.")
+
+
+def grant_membership(email, organization_id, role):
     try:
         email = normalized_email(email)
     except ValueError as error:
@@ -83,13 +98,12 @@ def grant_coordinator(email, organization_id):
     ))
     if membership is not None:
         raise click.ClickException("Membership already exists; changes require explicit administrative review.")
-    db.session.add(OrganizationMembership(organization_id=organization_id, user_id=user.id, role="coordinator"))
+    db.session.add(OrganizationMembership(organization_id=organization_id, user_id=user.id, role=role))
     try:
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
         raise click.ClickException("Unable to grant membership; check existing memberships.") from None
-    click.echo("Coordinator membership granted.")
 
 
 @auth_cli.command("prune-sessions")

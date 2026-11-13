@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { ProfileAccessManager } from "./VolunteerPortal.jsx";
 import { VolunteerGroup } from "./SchedulingManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
@@ -61,6 +62,7 @@ export function RosterDetail({ kind }) {
     </section>
     {kind === "volunteers" && row && <section className="panel"><h2>Availability and qualifications</h2><div className="actions"><Link className="button" to={`${base(organizationId, kind)}/${row.id}/availability`}>Manage availability</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/qualifications`}>Manage volunteer qualifications</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/eligibility`}>Eligibility preview</Link></div></section>}
     {kind === "volunteers" && row && <VolunteerGroup key={row.id} organizationId={organizationId} volunteerId={row.id} />}
+    {kind === "volunteers" && row && <ProfileAccessManager key={row.id} organizationId={organizationId} profileId={row.id} />}
     {kind === "contacts" && row && <ContactVolunteers key={row.id} organizationId={organizationId} contactId={row.id} />}
   </ResourceState>;
 }

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { EventRequests } from "./VolunteerPortal.jsx";
 import { QualificationPicker } from "./ReadinessManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
@@ -38,7 +39,8 @@ export function EventDetailPage() {
   const row = resource.data?.event;
   return <ResourceState resource={resource}>
     <PageHeading title={row?.name} actions={<Link className="button" to={`${base(organizationId)}/${eventId}/edit`}>Edit event</Link>} />
-    <section className="panel"><p>{row?.description}</p><p>{row?.date} · {row?.start_time}–{row?.end_time} ({row?.timezone})</p><p>Location: {row?.location}</p><p>Status: <strong>{row?.status}</strong> · Priority: {row?.priority}</p><h2>Staffing requirements</h2><ul>{row?.roles.map((role) => <li key={role.id}><strong>{role.name}</strong>: {role.required_count} volunteers required{role.description && <p>{role.description}</p>}<p>Required qualifications: {role.required_qualifications?.map((item) => item.name).join(", ") || "None"}</p>{role.eligibility_description && <p>Eligibility notes: {role.eligibility_description} · Coordinator translation review: {role.eligibility_reviewed ? "confirmed" : "needed"}</p>}</li>)}</ul><p>No volunteer assignments have been generated.</p><Link to={base(organizationId)}>Back to events</Link></section>
+    <section className="panel"><p>{row?.description}</p><p>{row?.date} · {row?.start_time}–{row?.end_time} ({row?.timezone})</p><p>Location: {row?.location}</p><p>Status: <strong>{row?.status}</strong> · Priority: {row?.priority}</p><h2>Staffing requirements</h2><ul>{row?.roles.map((role) => <li key={role.id}><strong>{role.name}</strong>: {role.required_count} volunteers required{role.description && <p>{role.description}</p>}<p>Required qualifications: {role.required_qualifications?.map((item) => item.name).join(", ") || "None"}</p>{role.eligibility_description && <p>Eligibility notes: {role.eligibility_description} · Coordinator translation review: {role.eligibility_reviewed ? "confirmed" : "needed"}</p>}</li>)}</ul><p><Link to={`/organizations/${encodeURIComponent(organizationId)}/scheduling`}>View schedules and confirmed assignments</Link></p><Link to={base(organizationId)}>Back to events</Link></section>
+    {row && <EventRequests organizationId={organizationId} eventId={row.id} />}
   </ResourceState>;
 }
 export function EventEditor({ editing = false }) {

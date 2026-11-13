@@ -286,3 +286,28 @@ removing assignments. Group membership edits revoke old separation approvals per
 The complete [API, strategy, lifecycle and walkthrough](backend/README.md#complete-scheduling-workflow-0008)
 supersede the earlier foundation's deferred generation/publication boundary. The local demo
 and all existing browser records remain separate. No signup, notifications or solver is added.
+
+## Volunteer portal MVP
+
+Open an organization workspace and choose **Open volunteer dashboard**. Access requires an
+active organization membership and an explicit coordinator grant to a volunteer profile.
+Users managing several profiles can choose one without seeing the private roster. Dashboard,
+Opportunities, My Requests, My Assignments, and My Availability use real database records.
+
+A request expresses interest; **only published assignments are confirmed**. Eligible volunteers
+can request future Open event roles, withdraw a pending request after confirmation, and review
+request history. Requests never directly create or remove assignments. Confirmed assignments
+show event/role, organization-local date/time, location and public instructions. Attendance or
+eligibility problems show a warning and coordinator contact details; assignments remain stored.
+
+Coordinators grant/revoke access from volunteer profiles and review requests from event details.
+Names, email matches and shared contact accounts never create automatic access. Pending requests
+act as a soft scheduling preference after existing placements and workload; every hard constraint
+still applies. Availability editing reuses the existing intervals/exceptions editor and makes
+saved drafts stale without removing published commitments.
+
+Apply **0009_portal** using `python -m flask --app backend/volunteer_scheduler db upgrade`.
+The migration preserves existing grants, drafts and published assignments. See the
+[portal setup, API and walkthrough](backend/README.md#volunteer-portal-mvp-0009) for creating
+operator-provisioned volunteer accounts and linking profiles. No registration, invitations,
+password recovery, signup guarantees, email or SMS delivery is implemented.

@@ -13,7 +13,7 @@ prototype remains independent and uses localStorage; only that demo can run with
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
 - `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
-- `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, and shared validation conventions (22 tables total).
+- `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, two portal tables, and shared validation conventions (24 tables total).
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
@@ -1389,3 +1389,140 @@ The baseline uses repeated authoritative validation and is intended for modest c
 rosters; large-scale optimization and live PostgreSQL/Redis verification remain future work.
 Recommended next: a limited volunteer-facing view of published commitments and operational
 PostgreSQL validation before expanding signup, notifications or reporting.
+
+## Volunteer portal MVP (0009)
+
+The authenticated organization workspace now links to a separate volunteer dashboard.
+An active organization membership plus **explicit ProfileAccess** is required for every
+selected profile, including when a coordinator opens the volunteer view. Existing coordinator
+management routes retain their broader coordinator authorization. Contacts, emails and names
+never authorize profiles. A user's multiple granted profiles appear in a selector; unrelated
+profiles, private roster/contact information, draft schedules and coordinator-only eligibility
+notes are not returned by portal DTOs. Event descriptions are treated as public instructions;
+role descriptions and raw eligibility notes remain coordinator-only.
+
+### Setup and practical walkthrough
+
+Apply the migration and provision existing accounts as a trusted local operator:
+
+```sh
+source .venv/bin/activate
+python -m flask --app backend/volunteer_scheduler db upgrade
+python -m flask --app backend/volunteer_scheduler auth create-user --email volunteer@example.invalid --display-name 'Volunteer Test'
+python -m flask --app backend/volunteer_scheduler auth grant-volunteer --email volunteer@example.invalid --organization-id YOUR_ORGANIZATION_ID
+```
+
+The password is prompted securely. Membership provisioning does not grant any profile access;
+existing memberships require explicit administrative review rather than automatic conversion.
+Use a coordinator provisioned through the existing `grant-coordinator` command. For isolated
+browser verification, the test server automatically creates portal-coordinator and portal-volunteer
+accounts in portal-org with a random per-run password; it never opens the developer database.
+
+1. As coordinator, open a volunteer profile, choose an existing active organization member,
+   and click **Grant profile access**. Revocation requires confirmation. Records capture the
+   acting coordinator and target member/profile. Availability and access edits share the profile
+   revision; stale edits return 409 and require reload before retry.
+2. As volunteer, sign in, open the organization and choose **Open volunteer dashboard**. Choose
+   a profile when several are delegated. No grants shows instructions to contact a coordinator.
+3. Open **My Availability** to confirm weekly intervals or date exceptions. Empty exceptions
+   block a date; removing an exception restores weekly rules. Organization-local times, interval
+   validation and conflict recovery use the established editor and backend service.
+4. Browse **Opportunities**. Each role shows staffing demand and availability/qualification
+   explanations. Submit a request for an eligible role. It is Requested, not Confirmed. Use
+   **My Requests** to review history or confirm withdrawal; an explicit new request may be made
+   after withdrawal. Requests are not a reservation of capacity or automatic assignment. Roles already filled
+   by published assignments do not accept new requests; requests pending before publication
+   remain in history for coordinator review.
+5. As coordinator, open event details to review requests, then use Scheduling to generate,
+   review and publish. Hard rules remain authoritative and requests may remain unselected.
+6. As volunteer, refresh **My Assignments** to see only your published commitments. Changes to
+   availability, eligibility or conflicting event times show attention warnings and coordinator
+   contact information. Contact the coordinator to change a confirmed assignment; neither
+   request withdrawal nor availability editing unassigns anyone.
+7. Revoke profile access as coordinator. The volunteer's next request to that profile is
+   denied, including availability edits and request submission/withdrawal. Other grants remain.
+
+### Models, integrity and transactions
+
+Migration `0009_portal` adds `volunteer_requests` and `profile_access_decisions` (24 total
+registered tables). Existing ProfileAccess grants are preserved without fabricating historical
+actors. Access decisions are append-only application records of actual grant/revoke changes;
+current access continues to come from ProfileAccess, not the audit log. No self-grant API exists
+for volunteers. Recipients must be existing active members and active accounts when granted;
+coordinators may revoke grants for members/accounts that later become inactive.
+
+Requests reference an organization, event/role tuple, profile and submitting/withdrawing
+membership using composite RESTRICT foreign keys. A partial unique index enforces one active
+request per profile/event/role. Withdrawals retain the original request, requester, creation
+identity, withdrawal time/actor and revision. A separate new request after withdrawal creates
+a new history record. It never changes PublishedAssignment. Referenced staffing roles cannot
+be deleted while request history references them; the event edit fails atomically.
+
+Request submission uses an actor/organization-scoped UUID Idempotency-Key and normalized
+payload fingerprint. Identical successful retries return the same record, including its
+withdrawn status if it was subsequently withdrawn. A changed payload under that key is 409.
+A different key for an already-active request is rejected with 409 `request_exists`; it does
+not create an unrecorded successful retry identity. Confirmed placement at the same event
+also rejects a new request. Withdrawal uses revision checks plus `confirm:true`; repeating
+an already-completed withdrawal with its original/current revision has no additional effects.
+
+Grant changes, requests, withdrawals and self-service availability edits acquire the same
+organization writer lock used by generation/publication. Profile grants are rechecked after
+acquiring the lock for unsafe self-service operations, so concurrent revocation cannot leave
+an unchecked write behind it. Membership/session checks remain authoritative on every route.
+Availability edits retain the shared volunteer revision/CAS and all existing validation. There
+are no automatic retries of unsafe client requests and no credentials/data in localStorage.
+
+### Portal API contracts
+
+Prefix: `/api/organizations/<org>`. All portal operations require an active membership and
+explicit grant to the referenced profile. Inaccessible resources are concealed with 404;
+coordinator-only routes return 403 to volunteer members. Unsafe routes retain CSRF/Origin,
+session revocation and field allowlists. Portal read responses omit private roster fields.
+
+| Method/path | Contract |
+| --- | --- |
+| GET `/portal/profiles` | Only granted profiles: id/name/status |
+| GET `/portal/profiles/<profile>` | Profile/organization, upcoming Confirmed assignments, recent request history and attention warnings; contact email/phone and timezone |
+| GET `/portal/profiles/<profile>/opportunities` | Upcoming Open events/roles; public descriptions, demand/unfilled counts, eligibility feedback, Requested/Confirmed indicators; `q` max 200, `limit` 1–50 default 20, `offset` 0–1000000 |
+| GET `/portal/profiles/<profile>/requests` | Request/withdrawal history; 50 per page, `offset` and `has_more` |
+| POST `/portal/profiles/<profile>/requests` | UUID Idempotency-Key, `{event_id,role_id}` only; 201 created, 200 identical retry |
+| PATCH `/portal/profiles/<profile>/requests/<request>` | `{revision,confirm:true}` withdraws consideration, preserves confirmed assignments |
+| GET/PATCH `/portal/profiles/<profile>/availability` | Existing availability contract and revision/interval validation; no qualification fields |
+| GET/PATCH `/volunteers/<profile>/access` | Coordinator only; GET revision/grants, PATCH `{revision,user_id,action:"grant"|"revoke"}` |
+| GET `/access-members` | Coordinator-only active member picker, 50 per page, offset/has_more |
+| GET `/events/<event>/requests` | Coordinator-only request history with profile name, role and status |
+
+The dashboard includes the 200 most recent history entries for immediate status; the dedicated
+request-history endpoint pages through the full history. Upcoming opportunities calculate active
+request/confirmed indicators independently of that history window. Event descriptions/public
+instructions are plain text; portal users cannot read raw role eligibility notes, grant audit
+records, unrelated profiles, assignment participants or scheduling drafts. No volunteer API
+modifies qualifications, org settings, published assignments or coordinator scheduling decisions.
+
+### Request-aware scheduling and regression coverage
+
+Pending requests are **soft preferences**. Event priority, valid existing placements and current
+workload remain first. Otherwise a unit with pending event requests sorts before an equally
+ranked unit; requested roles follow valid previous roles and precede stable role IDs. Groups
+remain atomic, and every tentative placement still passes the existing hard validator.
+No missing fairness/preference data is invented. Requests are part of the whole-organization
+input fingerprint, so submission/withdrawal makes existing drafts stale. Availability and
+qualification changes may make a pending request ineligible without deleting its history.
+
+Existing tests for duplicate placements, role capacity, groups, proposal rollback, concurrent
+publication, stale inputs and unrelated publication/approval retention remain in the regression
+suite. Added coverage checks profile delegation/revocation, multiple profiles, private assignment
+visibility, authorization/CSRF, request retries and concurrent duplicates, withdrawal preserving
+published assignments, eligibility/scope rejection, self-service staleness, soft preferences,
+manual capacity/overlap validation, legacy grant migration and CLI membership without access.
+Playwright exercises grant, volunteer request/withdraw/re-request, availability editing,
+coordinator review/publication, confirmed visibility and revocation with isolated browser users.
+
+Run all five standard commands: `python -m pytest backend/tests`, `npm test`,
+`npm run test:e2e`, `npm run build`, and `git diff --check`. Fresh migration/metadata checks,
+a populated 0008-to-0009 upgrade, SQLite foreign keys, and PostgreSQL DDL compilation are tested.
+Live PostgreSQL concurrency and Redis remain unverified. Large roster optimization, public
+registration/invitations, password recovery, independent qualification verification, notification
+delivery and broad reporting remain outside this MVP. Recommended next: operational PostgreSQL
+validation and deployment/account-recovery planning before onboarding real volunteer groups.

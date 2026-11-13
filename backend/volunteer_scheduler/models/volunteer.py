@@ -1,7 +1,7 @@
 """Contact groupings, schedulable individuals, and explicit delegated access."""
 
 from ..extensions import db
-from .common import NameMixin, RecordMixin
+from .common import NameMixin, RecordMixin, UTCDateTime
 
 
 class ContactAccount(NameMixin, RecordMixin, db.Model):
@@ -74,3 +74,47 @@ class ProfileAccess(RecordMixin, db.Model):
     user = db.relationship("User", viewonly=True)
     membership = db.relationship("OrganizationMembership", viewonly=True)
     volunteer_profile = db.relationship("VolunteerProfile", viewonly=True)
+
+
+class ProfileAccessDecision(RecordMixin, db.Model):
+    __tablename__='profile_access_decisions'
+    __table_args__=(
+        db.ForeignKeyConstraint(['organization_id','user_id'],['organization_memberships.organization_id','organization_memberships.user_id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','actor_id'],['organization_memberships.organization_id','organization_memberships.user_id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','volunteer_id'],['volunteer_profiles.organization_id','volunteer_profiles.id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.CheckConstraint("action IN ('grant','revoke')",name='ck_access_decision_action'),
+    )
+    organization_id=db.Column(db.String(36),nullable=False)
+    user_id=db.Column(db.String(36),nullable=False)
+    actor_id=db.Column(db.String(36),nullable=False)
+    volunteer_id=db.Column(db.String(36),nullable=False)
+    action=db.Column(db.String(10),nullable=False)
+
+
+class VolunteerRequest(RecordMixin, db.Model):
+    __tablename__='volunteer_requests'
+    __table_args__=(
+        db.ForeignKeyConstraint(['organization_id','event_id','role_id'],['event_roles.organization_id','event_roles.event_id','event_roles.id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','volunteer_id'],['volunteer_profiles.organization_id','volunteer_profiles.id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','requested_by_user_id'],['organization_memberships.organization_id','organization_memberships.user_id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','withdrawn_by_user_id'],['organization_memberships.organization_id','organization_memberships.user_id'],ondelete='RESTRICT',onupdate='RESTRICT'),
+        db.UniqueConstraint('organization_id','creation_key',name='uq_volunteer_request_key'),
+        db.CheckConstraint("status IN ('requested','withdrawn')",name='ck_request_status'),
+        db.CheckConstraint('revision > 0',name='ck_request_revision'),
+    )
+    organization_id=db.Column(db.String(36),nullable=False)
+    event_id=db.Column(db.String(36),nullable=False)
+    role_id=db.Column(db.String(36),nullable=False)
+    volunteer_id=db.Column(db.String(36),nullable=False)
+    requested_by_user_id=db.Column(db.String(36),nullable=False)
+    withdrawn_by_user_id=db.Column(db.String(36),nullable=True)
+    creation_key=db.Column(db.String(64),nullable=False)
+    creation_fingerprint=db.Column(db.String(64),nullable=False)
+    status=db.Column(db.String(12),nullable=False,default='requested',server_default='requested')
+    revision=db.Column(db.Integer,nullable=False,default=1,server_default='1')
+    __mapper_args__={'version_id_col':revision}
+    withdrawn_at=db.Column(UTCDateTime())
+
+
+db.Index('uq_active_volunteer_request',VolunteerRequest.organization_id,VolunteerRequest.event_id,VolunteerRequest.role_id,VolunteerRequest.volunteer_id,unique=True,
+    sqlite_where=VolunteerRequest.status=='requested',postgresql_where=VolunteerRequest.status=='requested')

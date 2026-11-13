@@ -6,9 +6,10 @@ from .auth_session import AuthSession
 from .event import Event, EventRole
 from .organization import Organization, OrganizationMembership
 from .user import User
-from .volunteer import ContactAccount, ProfileAccess, VolunteerProfile
+from .volunteer import ProfileAccessDecision, VolunteerRequest, ContactAccount, ProfileAccess, VolunteerProfile
 
 __all__ = [
+    "ProfileAccessDecision", "VolunteerRequest",
     "EventExclusion",
     "SchedulingGroup", "SchedulingGroupMember", "ScheduleDraft", "ScheduleDraftEvent", "ProposedAssignment", "PublishedAssignment", "GroupSeparationOverride", "AvailabilityDay", "AvailabilityInterval", "Qualification", "VolunteerQualification", "RoleQualification", "AuthSession", "User", "Organization", "OrganizationMembership", "ContactAccount",
     "VolunteerProfile", "ProfileAccess", "Event", "EventRole",
