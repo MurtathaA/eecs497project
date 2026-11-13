@@ -46,7 +46,7 @@ export function Workspace() {
       <section className="panel"><h2>Organization details</h2>
         <p>Role: <strong>{membership?.role}</strong></p>
         <dl>{definitions.filter(([key]) => key !== "name").map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization?.[key] || "Not provided"}</dd></div>)}</dl>
-        <p>Event and scheduling workflows are not available in this workspace yet.</p>
+        <p>Assignment generation and scheduling are not available in this workspace yet.</p>
         <Link className="button" to="/organizations">Switch organization</Link>
       </section>
     </ResourceState>

@@ -1,8 +1,5 @@
 """Coordinator roster persistence: validation, bounded queries, and conditional writes."""
 
-import hashlib
-import json
-from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 
@@ -10,6 +7,7 @@ from ..extensions import db
 from ..models import ContactAccount, VolunteerProfile
 from ..security import APIError
 from .validation import text_field
+from .idempotency import creation_identity
 
 MODELS = {"contacts": ContactAccount, "volunteers": VolunteerProfile}
 
@@ -83,11 +81,7 @@ def check_contact(organization_id, values):
 
 def create_record(kind, organization_id, payload, key):
     values = validate_record(kind, payload)
-    try:
-        key = str(UUID(key))
-    except (ValueError, TypeError, AttributeError):
-        invalid({"idempotency_key": "Provide a UUID in the Idempotency-Key header."})
-    fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    key, fingerprint = creation_identity(values, key)
     model = MODELS[kind]
 
     def replay():

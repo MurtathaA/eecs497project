@@ -1681,3 +1681,6 @@ dialog .actions {
 
 .roster-nav { margin: 1rem 0; flex-wrap: wrap; }
 .draft-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.event-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 1rem; }
+.organization-form fieldset.role-editor { border: 1px solid var(--border); padding: 12px; margin: 1rem 0; }

@@ -137,7 +137,7 @@ Review the scheduling and exception-handling experience before authorizing furth
 
 Sign in at `/#/login`; active database memberships appear at `/#/organizations`.
 Entering `/#/organizations/<id>` fetches real organization and membership details.
-Event management and scheduling are not implemented in this workspace; coordinator contact and volunteer management is available.
+Coordinator organization, contact, volunteer, and event management is available. Backend assignments and scheduling remain deferred.
 Session restore uses Flask cookies and `/api/auth/me`, never a local login flag.
 Expired/revoked sessions return to login; service outages show a retry state.
 Successful logout revokes the server session. Failed logout keeps the authenticated
@@ -189,3 +189,20 @@ before starting Flask/Vite. Existing setup, CLI provisioning, and tests remain d
 in [backend/README.md](backend/README.md). No browser-data migration occurs. The development
 `/#/demo` retains availability, qualification, and scheduling features independently;
 those are not yet part of the database roster.
+
+## Database-backed events and staffing requirements
+
+Coordinators can now open **Events** in authenticated organization navigation, search
+and filter the paginated event history, create events with staffing roles, and edit or
+explicitly cancel/reopen them. Details show requirements per role, never fabricated
+assignments or coverage. Role IDs remain stable through edits; removal is explicit and
+all event/role changes share one revision and transaction. Stale edits preserve drafts.
+
+Dates and times stay in the organization's labelled IANA timezone regardless of the
+browser's timezone. Impossible dates, overnight intervals, and ambiguous/nonexistent
+DST times are rejected. Cancelled events stay stored and are excluded from upcoming
+results. Volunteer-facing browsing/signup and backend scheduling remain deferred.
+
+Apply migration `0005_events.py` with `python -m flask --app backend/volunteer_scheduler db upgrade`
+before starting Flask/Vite. API contracts and role-delta examples are in
+[backend/README.md](backend/README.md). The development demo remains separate and unchanged.

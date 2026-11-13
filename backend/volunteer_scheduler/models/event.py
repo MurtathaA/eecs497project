@@ -27,12 +27,19 @@ class Event(NameMixin, RecordMixin, db.Model):
     __tablename__ = "events"
     __table_args__ = (
         db.UniqueConstraint("organization_id", "id", name="uq_events_organization_id"),
+        db.CheckConstraint("revision > 0", name="ck_events_revision"),
+        db.Index("uq_events_creation_key", "organization_id", "creation_key", unique=True),
         db.CheckConstraint("length(trim(name)) > 0", name="ck_events_name"),
         db.CheckConstraint("status IN ('draft', 'open', 'cancelled')", name="ck_events_status"),
         db.CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_events_priority"),
         db.CheckConstraint("end_time > start_time", name="ck_events_time_order"),
         db.Index("ix_events_organization_date", "organization_id", "date"),
     )
+
+    revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    creation_key = db.Column(db.String(64), nullable=True)
+    creation_fingerprint = db.Column(db.String(64), nullable=True)
+    __mapper_args__ = {"version_id_col": revision}
 
     organization_id = db.Column(db.String(36), db.ForeignKey("organizations.id", ondelete="RESTRICT", onupdate="RESTRICT"), nullable=False)
     description = db.Column(db.Text)

@@ -12,7 +12,7 @@ const formValues = (row = {}, kind) => ({ name: row.name ?? "", email: row.email
   ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "" } : {}) });
 
 export function OrganizationNavigation({ organizationId }) {
-  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link></nav>;
+  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link></nav>;
 }
 export function RosterLayout() {
   const { organizationId } = useParams();

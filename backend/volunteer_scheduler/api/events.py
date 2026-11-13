@@ -1,0 +1,37 @@
+"""Coordinator-only event aggregates; staffing requirements are not assignments."""
+from flask import Blueprint, jsonify, request
+from flask_login import current_user
+from ..services.authorization import require_coordinator
+from ..services.events import create_event, edit_event, get_event, list_events
+
+bp = Blueprint("events", __name__, url_prefix="/organizations/<organization_id>/events")
+
+
+def serialize(row, detail=True):
+    result = {key: getattr(row, key) for key in ("id", "organization_id", "name", "description", "location", "status", "priority", "revision")}
+    result.update(date=row.date.isoformat(), start_time=row.start_time.isoformat(), end_time=row.end_time.isoformat(),
+                  timezone=row.organization.timezone, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
+                  required_volunteers=sum(role.required_count for role in row.roles))
+    if detail:
+        result["roles"] = [{key: getattr(role, key) for key in ("id", "name", "description", "required_count")} for role in sorted(row.roles, key=lambda role: (role.name.casefold(), role.id))]
+    return result
+
+
+@bp.route("", methods=["GET", "POST"])
+@require_coordinator
+def collection(organization_id):
+    if request.method == "GET":
+        rows, page = list_events(organization_id, request.args)
+        return jsonify(events=[serialize(row, detail=False) for row in rows], page=page)
+    row, created = create_event(organization_id, current_user.id, request.get_json(silent=True), request.headers.get("Idempotency-Key"))
+    response = jsonify(event=serialize(row))
+    response.status_code = 201 if created else 200
+    response.headers["Location"] = f"/api/organizations/{organization_id}/events/{row.id}"
+    return response
+
+
+@bp.route("/<event_id>", methods=["GET", "PATCH"])
+@require_coordinator
+def detail(organization_id, event_id):
+    row = get_event(organization_id, event_id) if request.method == "GET" else edit_event(organization_id, event_id, request.get_json(silent=True))
+    return jsonify(event=serialize(row))

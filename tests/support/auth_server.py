@@ -25,15 +25,18 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.flush()
         db.session.add(OrganizationMembership(user_id=user.id, organization_id='browser-org', role='coordinator'))
         db.session.add(Organization(id='race-org', name='Concurrent Organization', timezone='UTC'))
-        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer']:
+        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer']:
             extra = User(id=user_id, email=f'{user_id}@example.invalid', display_name=user_id)
             extra.set_password(password)
             db.session.add(extra)
         db.session.flush()
         for user_id in ['race-a', 'race-b']:
             db.session.add(OrganizationMembership(user_id=user_id, organization_id='race-org', role='coordinator'))
+        db.session.add(Organization(id='events-org', name='Event Organization', timezone='America/New_York'))
         db.session.add(Organization(id='roster-org', name='Roster Organization', timezone='UTC'))
         db.session.flush()
+        for user_id in ['events-user', 'events-peer']:
+            db.session.add(OrganizationMembership(user_id=user_id, organization_id='events-org', role='coordinator'))
         for user_id in ['roster', 'roster-peer']:
             db.session.add(OrganizationMembership(user_id=user_id, organization_id='roster-org', role='coordinator'))
         db.session.add(OrganizationMembership(user_id='browser-volunteer' , organization_id='browser-org', role='volunteer'))

@@ -451,11 +451,11 @@ discovery uses `/#/organizations` and each workspace shows real membership detai
 The coordinator prototype is isolated at `/#/demo` on the development server only.
 
 Deferred: public registration, invitation delivery, password-recovery emails,
-email verification, MFA, membership/profile grant administration APIs, organization deletion, event CRUD,
+email verification, MFA, membership/profile grant administration APIs, organization/event deletion,
 and database-backed scheduling/browser-data import. There is no security audit trail yet; production deployment still needs operational
 monitoring. Login rate limiting is now implemented as described below.
 Live PostgreSQL remains untested. The next milestone should add
-event/role services using these guards, with explicit grant-management
+availability or assignment services using these guards, with explicit grant-management
 policy and authorization tests, while keeping browser migration a separate task.
 
 The CSRF and cookie defaults follow the maintained
@@ -617,9 +617,9 @@ the existing local demo scheduling tests still run. No developer credentials or
 existing databases are used.
 
 Remaining scope: no deletion/archival policy, membership administration, registration,
-event CRUD, scheduling service, or browser-data import. Production Redis
+event deletion, scheduling service, or browser-data import. Production Redis
 requirements still apply. Live PostgreSQL/Redis remain unverified. The next milestone
-can extend this service/validation/conditional-update pattern to event/role
+can extend this service/validation/conditional-update pattern to availability
 management with explicit permission and retention policies.
 
 ## Coordinator contact and volunteer management
@@ -747,8 +747,172 @@ cross-organization rejection, and stale-edit recovery, alongside the existing de
 The localStorage demo, its scheduling algorithm, and stored browser records are unchanged.
 Compared with that prototype, the database profile allows a missing contact and currently
 has no availability, qualification tags, preferred roles, scheduling groups/history, or
-assignment fields. Those features remain deferred. No permanent deletion, event CRUD,
+assignment fields. Those features remain deferred. No permanent deletion,
 scheduling persistence, public registration, household login, or self-service delegation
-is implemented. Live PostgreSQL/Redis remain unverified. Next: define and implement the
-organization-scoped event/role workflow and its timezone/concurrency policies, keeping
+is implemented. Live PostgreSQL/Redis remain unverified. Next: define assignment/availability integrity rules, keeping
 scheduling and volunteer self-service as explicit later milestones.
+
+## Database-backed events and staffing roles
+
+Active coordinators can now open **Events** from organization navigation, create an
+event with staffing roles, edit details/requirements, and cancel/reopen it. All event
+GET/list/POST/PATCH routes are coordinator-only. Volunteer-facing opportunity browsing
+is deferred; neither volunteer memberships nor ProfileAccess grants expose draft event
+information. Existing authentication, CSRF, 403 role checks, and concealed 404 scope
+rules remain authoritative. No assignment/signup, coverage, or scheduling API exists.
+
+```text
+GET, POST    /api/organizations/<organization_id>/events
+GET, PATCH   /api/organizations/<organization_id>/events/<event_id>
+```
+
+There is no event DELETE or independent role-mutation endpoint. Creation requires the
+same UUID `Idempotency-Key` header as roster creation. It uses the same shared identity/
+payload-fingerprint helper; events additionally namespace the stored key by authenticated
+actor ID. The database unique index scopes that identity to the organization. Equivalent
+normalized event/role payloads replay with 200; first creation returns 201 and Location.
+Reusing an actor's key with different values returns 409 `idempotency_conflict`. Different
+actors' requests do not replay one another. Role order is not significant to the create
+fingerprint. Keys/fingerprints are internal and never serialized. Replaying a create
+returns the current saved event, without reverting later edits.
+
+Example POST (same-origin cookie session and CSRF header required):
+
+```json
+{
+  "name": "Community Dinner",
+  "description": "Neighborhood meal",
+  "date": "2027-07-15",
+  "start_time": "09:30",
+  "end_time": "12:30",
+  "location": "Community Hall",
+  "status": "open",
+  "priority": "high",
+  "roles": [
+    {"name": "Preparation", "required_count": 3, "description": "Prepare food"},
+    {"name": "Serving", "required_count": 4}
+  ]
+}
+```
+
+Responses use `{event: {...}}`. Each event includes ID, organization ID, editable fields,
+integer revision, local date/time strings, organization timezone, aware UTC created/updated
+timestamps, roles, and `required_volunteers` (the sum of required counts, **not filled
+positions**). Roles include stable ID, name, nullable description, and required count.
+No volunteer identities or fictional assignments are returned. Directory results use
+`{events: [...], page: {limit, offset, total, has_more}}` and omit full role objects.
+
+Name (200), location (300), date, start/end time, and at least one role are required.
+Description is optional (5000 characters; blank/null clears). Default status is draft,
+default priority medium. Unknown fields, client ownership/IDs/timestamps, invalid calendar
+dates or times, invalid statuses/priorities, and malformed role collections return a
+structured 422 `validation_error` with `fields`, including indexed `roles.0.name` errors.
+Role names are nonblank (200), descriptions optional (5000), and required counts are
+positive integers at most 1000000 (booleans/fractions rejected). Events have 1–100 roles;
+role names are case-insensitively distinct by application validation. No speculative
+qualifications, availability, assignments, or publication fields are introduced.
+
+### Atomic role-delta and revision contract
+
+PATCH requires the latest event revision. Editable event fields may be omitted to
+preserve them. `roles` is an explicit **upsert list**, not a replacement collection:
+
+- Existing role updates include that event's stable `id`, name, and required count;
+  description is optional and defaults to null for the submitted role.
+- New roles omit ID; the server generates it.
+- Roles omitted from the payload remain unchanged.
+- Removal requires a separate explicit `remove_role_ids` list of distinct existing
+  role IDs. A role cannot be both updated and removed in the same request.
+
+Example PATCH:
+
+```json
+{
+  "revision": 1,
+  "location": "Larger Hall",
+  "roles": [
+    {"id": "EXISTING_ROLE_ID", "name": "Preparation", "required_count": 5},
+    {"name": "Cleanup", "required_count": 2}
+  ],
+  "remove_role_ids": ["ROLE_TO_REMOVE"]
+}
+```
+
+All role IDs must already belong to this exact event and organization; duplicates or
+cross-event/cross-organization IDs are rejected. IDs on initial create are prohibited.
+The entire request is validated before persistence. An atomic conditional UPDATE matches
+parent event ID, organization, and expected revision before any role mutation. Every
+successful edit, including role-only edits, increments the event revision exactly once.
+Stale edits return 409 `stale_revision` and leave all fields/roles untouched. Any later
+role constraint failure rolls back the event update, removals, and insertions together.
+There are no separate role endpoints to bypass the parent revision. Ordinary ORM event
+writes also use version checking; raw SQL/bulk tools must follow the same aggregate
+revision policy, including when changing roles directly.
+
+Role removal is allowed now because backend assignments do not exist. The UI confirms
+removal of persisted roles; unsaved rows can be discarded directly. Future assignment
+foreign keys/services must restrict removal or define an explicit retention/reassignment
+policy before scheduling is introduced. No assignment side effects are implemented.
+
+### Local times and event lifecycle
+
+Date/time fields represent the organization's local wall clock and are never parsed as
+browser/host-local instants. API dates use strict YYYY-MM-DD; clock strings use HH:MM or
+HH:MM:SS with optional microseconds, without offsets. Responses preserve local values
+(time strings normally include seconds). End must follow start on the same date; overnight
+intervals remain unsupported. The shared ZoneInfo conversion rejects DST gaps and overlaps
+rather than choosing an offset. This validation applies to API edits including role-only
+changes, since Core conditional updates bypass ORM mapper hooks.
+
+Event creation coordinates with organization edits on the same parent row: PostgreSQL
+uses FOR UPDATE; SQLite acquires a parent write lock then refreshes/revalidates the zone.
+Existing organization timezone changes remain blocked once **any** event exists. A
+browser in Asia/Tokyo viewing an America/New_York event still sees the saved local date
+and time labelled America/New_York; no implicit browser-timezone conversion occurs.
+
+Supported statuses remain draft, open, and cancelled. All transitions among these values
+are permitted explicitly, matching the prototype. Draft/open are editable planning states;
+open does not publish a schedule. Cancelled events remain stored and can be annotated or
+explicitly reopened to draft/open. No completed status is introduced. A transition to
+cancelled (or creation initially cancelled) requires JSON `confirm_cancel: true`, plus a
+confirmation dialog in React. Unrelated edits preserve status. Roles and event IDs remain
+stored after cancellation; no assignments are generated, removed, or notified.
+
+### Directory and UI behavior
+
+Server-side filters compose with bounded pagination (default 50, maximum 100, offset
+0–1000000): `q` literal name search (200), `status`, `priority`, `period=all|upcoming|past`,
+and inclusive `date_from`/`date_to`. Results sort by date, start time, then ID. Upcoming
+means local event date at or after today's date **in the organization's timezone**, and
+always excludes cancelled events. Past means local date before today. These are directory
+filters, not a scheduling-candidate API; future scheduling must additionally define open
+eligibility and other rules. Cancelled history remains available with period=all/past.
+
+The authenticated directory, forms, and detail view use only database records. Forms show
+the organization timezone, field/role errors, submission status, and editable role rows.
+Stable IDs survive renames/count changes. A stale edit blocks save and offers a latest
+reload while retaining the previous draft for comparison. Failed/uncertain creations keep
+the idempotency key; a changed-payload conflict requires explicit review before starting
+a new request. No automatic mutation retry or last-writer-wins behavior is used.
+
+### Migration and verification
+
+Apply `0005_events.py` explicitly with the usual `flask ... db upgrade`. It adds positive
+revision defaults of 1 plus nullable internal creation identity/fingerprint fields and
+an organization-scoped unique index. Existing events, roles, IDs, and local times are
+preserved using ADD COLUMN with foreign keys enabled. Downgrade refuses populated events.
+There are no new production domain tables or assignment schemas. Existing legacy events
+with no roles must add staffing requirements before an API edit can satisfy the new
+1–100 role policy; no speculative roles are automatically seeded.
+
+Run `python -m pytest backend/tests`, `npm test`, `npm run test:e2e`, `npm run build`, and
+`git diff --check`. Tests cover populated upgrades, atomic rollback on role failure,
+concurrent parent/role changes, actor-scoped creation retries, DST/calendar validation,
+filter composition, and real browser create/edit/remove/cancel/reload flows. Browser
+coverage includes a different browser timezone and the unchanged demo scheduling suite.
+
+Deferred: assignments, scheduling generation/publication, volunteer event browsing/signup,
+availability/qualification rules, overnight events, notifications, event deletion, and
+completed lifecycle semantics. Live PostgreSQL and Redis remain unverified. Next: define
+and implement volunteer availability/qualification data or explicit assignment persistence
+and integrity rules before adding a scheduling service; neither is inferred from the demo.
