@@ -187,8 +187,9 @@ screens or retrieve roster JSON, even with a ProfileAccess grant.
 Apply the new migration with `python -m flask --app backend/volunteer_scheduler db upgrade`
 before starting Flask/Vite. Existing setup, CLI provisioning, and tests remain documented
 in [backend/README.md](backend/README.md). No browser-data migration occurs. The development
-`/#/demo` retains availability, qualification, and scheduling features independently;
-those are not yet part of the database roster.
+`/#/demo` retains its independent availability, qualification, and scheduling features.
+The authenticated roster now persists availability and qualifications separately;
+backend scheduling remains deferred.
 
 ## Database-backed events and staffing requirements
 
@@ -206,3 +207,29 @@ results. Volunteer-facing browsing/signup and backend scheduling remain deferred
 Apply migration `0005_events.py` with `python -m flask --app backend/volunteer_scheduler db upgrade`
 before starting Flask/Vite. API contracts and role-delta examples are in
 [backend/README.md](backend/README.md). The development demo remains separate and unchanged.
+
+## Availability and qualifications
+
+Coordinators can now manage a volunteer's weekly availability, explicit unavailable days,
+and date-specific exceptions from the profile. Exceptions replace recurring rules; an
+empty exception blocks the date, and removing it restores the weekly rule. The full event
+must fit within one interval, so adjacent intervals are not combined. Missing availability
+is unknown. Organization-local dates/times never shift with the browser timezone.
+
+The organization **Qualifications** catalog defines stable qualifications. Coordinators
+assign them to volunteers and select required sets in event-role editors. Qualifications
+are coordinator-attested, with no independent verification/expiration workflow yet. General
+role descriptions are informational; dedicated eligibility notes require explicit review
+and structured requirements. A backend-driven **Eligibility preview** explains availability,
+missing qualifications, inactivity, and unresolved notes, without assigning or recommending
+volunteers or checking assignment conflicts.
+
+Availability and qualification edits share the volunteer revision; role requirements share
+the event revision. Conflict reloads retain drafts for comparison. These private screens
+and APIs are coordinator-only; ProfileAccess or matching contact email does not authorize
+self-service. The local demo and its scheduling engine remain unchanged.
+
+Apply migration 0006 with `python -m flask --app backend/volunteer_scheduler db upgrade`.
+See [backend contracts and semantics](backend/README.md) for request examples, constraints,
+timezone-change restrictions, and differences from the prototype. Scheduling, signup,
+assignments, publication, and a complete volunteer portal remain deferred.

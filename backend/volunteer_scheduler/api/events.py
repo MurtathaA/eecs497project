@@ -13,7 +13,13 @@ def serialize(row, detail=True):
                   timezone=row.organization.timezone, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
                   required_volunteers=sum(role.required_count for role in row.roles))
     if detail:
-        result["roles"] = [{key: getattr(role, key) for key in ("id", "name", "description", "required_count")} for role in sorted(row.roles, key=lambda role: (role.name.casefold(), role.id))]
+        from ..extensions import db
+        from ..models import Qualification, RoleQualification
+        result["roles"] = []
+        for role in sorted(row.roles, key=lambda role: (role.name.casefold(), role.id)):
+            required = db.session.scalars(db.select(Qualification).join(RoleQualification, (RoleQualification.qualification_id == Qualification.id) & (RoleQualification.organization_id == Qualification.organization_id)).where(RoleQualification.organization_id == row.organization_id, RoleQualification.role_id == role.id).order_by(Qualification.normalized_name)).all()
+            result["roles"].append({**{key: getattr(role, key) for key in ("id", "name", "description", "required_count", "eligibility_description", "eligibility_reviewed")},
+                "required_qualification_ids": [item.id for item in required], "required_qualifications": [{"id": item.id, "name": item.name} for item in required]})
     return result
 
 

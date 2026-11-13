@@ -88,6 +88,8 @@ class EventRole(NameMixin, RecordMixin, db.Model):
     event_id = db.Column(db.String(36), nullable=False)
     required_count = db.Column(db.Integer, nullable=False)
     description = db.Column(db.Text)
+    eligibility_description = db.Column(db.Text, nullable=True)
+    eligibility_reviewed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     event = db.relationship("Event", viewonly=True)
 
     @validates("required_count")

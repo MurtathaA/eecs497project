@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { QualificationPicker } from "./ReadinessManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
 import { ConfirmDialog, Field, FormError, PageHeading } from "../components/UI.jsx";
 
 const base = (org) => `/organizations/${encodeURIComponent(org)}/events`;
-const blankRole = () => ({ key: crypto.randomUUID(), name: "", description: "", required_count: 1 });
+const blankRole = () => ({ key: crypto.randomUUID(), name: "", description: "", required_count: 1, required_qualification_ids: [], eligibility_description: "", eligibility_reviewed: false });
 const values = (row) => ({ name: row?.name ?? "", description: row?.description ?? "", location: row?.location ?? "", date: row?.date ?? "",
   start_time: row?.start_time ?? "09:00", end_time: row?.end_time ?? "12:00", status: row?.status ?? "draft", priority: row?.priority ?? "medium",
-  roles: row?.roles.map((role) => ({ ...role, key: role.id, description: role.description ?? "" })) ?? [blankRole()] });
+  roles: row?.roles.map((role) => ({ ...role, key: role.id, description: role.description ?? "", eligibility_description: role.eligibility_description ?? "" })) ?? [blankRole()] });
 const definitions = [["name", "Event name", "text", 200], ["description", "Description", "textarea", 5000], ["date", "Event date", "date"], ["start_time", "Start time", "time"], ["end_time", "End time", "time"], ["location", "Location", "text", 300]];
 
 export function EventDirectory() {
@@ -37,7 +38,7 @@ export function EventDetailPage() {
   const row = resource.data?.event;
   return <ResourceState resource={resource}>
     <PageHeading title={row?.name} actions={<Link className="button" to={`${base(organizationId)}/${eventId}/edit`}>Edit event</Link>} />
-    <section className="panel"><p>{row?.description}</p><p>{row?.date} · {row?.start_time}–{row?.end_time} ({row?.timezone})</p><p>Location: {row?.location}</p><p>Status: <strong>{row?.status}</strong> · Priority: {row?.priority}</p><h2>Staffing requirements</h2><ul>{row?.roles.map((role) => <li key={role.id}><strong>{role.name}</strong>: {role.required_count} volunteers required{role.description && <p>{role.description}</p>}</li>)}</ul><p>No volunteer assignments have been generated.</p><Link to={base(organizationId)}>Back to events</Link></section>
+    <section className="panel"><p>{row?.description}</p><p>{row?.date} · {row?.start_time}–{row?.end_time} ({row?.timezone})</p><p>Location: {row?.location}</p><p>Status: <strong>{row?.status}</strong> · Priority: {row?.priority}</p><h2>Staffing requirements</h2><ul>{row?.roles.map((role) => <li key={role.id}><strong>{role.name}</strong>: {role.required_count} volunteers required{role.description && <p>{role.description}</p>}<p>Required qualifications: {role.required_qualifications?.map((item) => item.name).join(", ") || "None"}</p>{role.eligibility_description && <p>Eligibility notes: {role.eligibility_description} · Coordinator translation review: {role.eligibility_reviewed ? "confirmed" : "needed"}</p>}</li>)}</ul><p>No volunteer assignments have been generated.</p><Link to={base(organizationId)}>Back to events</Link></section>
   </ResourceState>;
 }
 export function EventEditor({ editing = false }) {
@@ -63,12 +64,12 @@ function EventForm({ organizationId, timezone, row }) {
   const [cancelConfirm, setCancelConfirm] = useState(false), [removeConfirm, setRemoveConfirm] = useState(null);
   const pending = useRef(false);
   const path = `${base(organizationId)}${row ? `/${row.id}` : ""}`;
-  function roleChange(key, field, value) { setForm({ ...form, roles: form.roles.map((role) => role.key === key ? { ...role, [field]: value } : role) }); }
+  function roleChange(key, field, value) { setForm({ ...form, roles: form.roles.map((role) => role.key === key ? { ...role, [field]: value, ...(["eligibility_description", "required_qualification_ids"].includes(field) ? { eligibility_reviewed: false } : {}) } : role) }); }
   async function save(confirmed = false) {
     if (pending.current || conflict || creationConflict) return;
     if (form.status === "cancelled" && originalStatus !== "cancelled" && !confirmed) { setCancelConfirm(true); return; }
     pending.current = true; setBusy(true); setError(""); setErrors({});
-    const roles = form.roles.map(({ key, id, ...role }) => ({ ...role, required_count: Number(role.required_count), ...(id ? { id } : {}) }));
+    const roles = form.roles.map((role) => ({ name: role.name, description: role.description, required_count: Number(role.required_count), required_qualification_ids: role.required_qualification_ids ?? [], eligibility_description: role.eligibility_description ?? "", eligibility_reviewed: role.eligibility_reviewed ?? false, ...(role.id ? { id: role.id } : {}) }));
     try {
       const result = await client.request(`/api${path}`, { method: row ? "PATCH" : "POST", headers: row ? {} : { "Idempotency-Key": requestKey }, body: { ...form, roles, ...(row ? { revision, remove_role_ids: removed } : {}), ...(confirmed ? { confirm_cancel: true } : {}) } });
       navigate(`${base(organizationId)}/${result.event.id}`, { replace: true });
@@ -109,6 +110,9 @@ function EventForm({ organizationId, timezone, row }) {
           <Field label={`Role ${index + 1} name`} required hint={errors[`roles.${index}.name`] || errors[`roles.${index}.id`]}><input value={role.name} maxLength={200} required onChange={(event) => roleChange(role.key, "name", event.target.value)} /></Field>
           <Field label={`Role ${index + 1} required count`} required hint={errors[`roles.${index}.required_count`]}><input type="number" min="1" max="1000000" step="1" required value={role.required_count} onChange={(event) => roleChange(role.key, "required_count", event.target.value)} /></Field>
           <Field label={`Role ${index + 1} description`} hint={errors[`roles.${index}.description`]}><textarea maxLength={5000} value={role.description} onChange={(event) => roleChange(role.key, "description", event.target.value)} /></Field>
+          <QualificationPicker organizationId={organizationId} ids={role.required_qualification_ids ?? []} known={role.required_qualifications ?? []} label={`Role ${index + 1} qualifications`} error={errors[`roles.${index}.required_qualification_ids`]} disabled={busy} onChange={(ids) => roleChange(role.key, "required_qualification_ids", ids)} />
+          <Field label={`Role ${index + 1} eligibility notes`} hint={errors[`roles.${index}.eligibility_description`] || "Eligibility text remains unresolved until selected requirements are reviewed. Use the general description for informational instructions."}><textarea maxLength={5000} value={role.eligibility_description ?? ""} onChange={(event) => roleChange(role.key, "eligibility_description", event.target.value)} /></Field>
+          <label className="qualification-choice"><input type="checkbox" checked={role.eligibility_reviewed ?? false} onChange={(event) => roleChange(role.key, "eligibility_reviewed", event.target.checked)} /> Role {index + 1}: all eligibility notes are covered by selected qualifications</label>
           <button type="button" disabled={form.roles.length <= 1} onClick={() => role.id ? setRemoveConfirm(role) : removeRole(role)}>Remove role {index + 1}</button>
         </fieldset>)}
         <button type="button" disabled={form.roles.length >= 100} onClick={() => setForm({ ...form, roles: [...form.roles, blankRole()] })}>Add staffing role</button>

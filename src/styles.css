@@ -1684,3 +1684,6 @@ dialog .actions {
 
 .event-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 1rem; }
 .organization-form fieldset.role-editor { border: 1px solid var(--border); padding: 12px; margin: 1rem 0; }
+
+.qualification-choice { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.qualification-choice input { width: auto; min-height: auto; }

@@ -14,10 +14,12 @@ those workflows. Python **3.10 or later** is required (verified with Python 3.12
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
 - `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
-- `models/`: eight core entities, revocable login sessions, and shared validation conventions.
+- `models/`: eight core entities, revocable login sessions, five readiness tables, and shared validation conventions.
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
+- `services/readiness.py`: transactional availability/qualification collections and catalog.
+- `services/evaluation.py`: request-independent availability and qualification calculations.
 - `security.py`: Origin/Referer checks, JSON security errors, and private API response headers.
 - `cli.py`: trusted operator provisioning commands.
 - `migrations/`: Alembic environment configured through Flask-Migrate.
@@ -164,9 +166,9 @@ are lowercase checked strings, rather than database-native enums:
 These values correspond to the frontend's title-case labels; there is no automatic
 browser synchronization. Prototype labels such as contact-account source, derived
 coverage counts, and transient draft UI state do not become database fields.
-Availability, qualifications, role preferences, groups, event exclusions, interest,
-assignments, publication history, and overrides require later schema design and
-remain in the existing frontend.
+Role preferences, groups, event exclusions, interest, assignments, publication history,
+and overrides require later schema design and remain in the existing frontend.
+Availability and qualifications now have separate relational persistence described below.
 
 ### Validation boundaries and time policy
 
@@ -191,8 +193,8 @@ the backend host's timezone. Overnight events are unsupported. ORM event inserts
 and updates reject nonexistent spring-forward times and ambiguous fall-back times;
 `event.utc_interval()` returns aware UTC instants using the same policy. Raw SQL
 bypasses that DST check. Explicit DST-fold selection is deferred. Changing an
-organization timezone would reinterpret its events; a future service must review
-or disallow this when historical events exist. No timezone-edit API exists yet.
+organization timezone would reinterpret its events; organization management blocks
+this while events or availability definitions exist.
 
 Audit timestamps use aware UTC in Python, TIMESTAMP WITH TIME ZONE on PostgreSQL,
 and UTC storage restored to aware UTC on SQLite. Naive audit timestamps are
@@ -809,8 +811,8 @@ dates or times, invalid statuses/priorities, and malformed role collections retu
 structured 422 `validation_error` with `fields`, including indexed `roles.0.name` errors.
 Role names are nonblank (200), descriptions optional (5000), and required counts are
 positive integers at most 1000000 (booleans/fractions rejected). Events have 1–100 roles;
-role names are case-insensitively distinct by application validation. No speculative
-qualifications, availability, assignments, or publication fields are introduced.
+role names are case-insensitively distinct by application validation. No assignments or publication fields are introduced. Structured qualification
+requirements are now supported as described in the readiness section below.
 
 ### Atomic role-delta and revision contract
 
@@ -912,7 +914,217 @@ filter composition, and real browser create/edit/remove/cancel/reload flows. Bro
 coverage includes a different browser timezone and the unchanged demo scheduling suite.
 
 Deferred: assignments, scheduling generation/publication, volunteer event browsing/signup,
-availability/qualification rules, overnight events, notifications, event deletion, and
+overnight events, notifications, event deletion, and
 completed lifecycle semantics. Live PostgreSQL and Redis remain unverified. Next: define
 and implement volunteer availability/qualification data or explicit assignment persistence
 and integrity rules before adding a scheduling service; neither is inferred from the demo.
+
+## Persistent availability, qualifications, and eligibility preview
+
+Coordinators can now manage **Availability** and **Qualifications** from a volunteer
+profile, maintain the organization **Qualification catalog**, select requirements in
+event-role editors, and run an authoritative **Eligibility preview** for an existing
+volunteer and event role. These are preparation/validation tools, not scheduling,
+assignment, signup, conflict detection, publication, or a complete volunteer portal.
+No prototype localStorage data is imported.
+
+### Relational entities and integrity
+
+Migration `0006_readiness_add_availability_and_qualifications.py` adds five tables:
+
+- `availability_days`: one volunteer's weekday definition or date exception, never
+  both. Weekdays use **Sunday=0 through Saturday=6**, matching the prototype. Unique
+  constraints prevent duplicate weekdays or exception dates per volunteer. A day
+  row with no intervals explicitly means unavailable.
+- `availability_intervals`: same-day start/end times belonging to a scoped day.
+  Checks require end > start; unique constraints reject duplicate intervals.
+- `qualifications`: organization-scoped stable definitions with name, description,
+  revision, and the existing idempotent creation metadata. Names normalize by
+  trimming/collapsing whitespace and Unicode casefolding into `normalized_name`;
+  a database unique constraint applies per organization.
+- `volunteer_qualifications`: unique volunteer/qualification associations.
+- `role_qualifications`: unique role/qualification requirement associations.
+
+Composite foreign keys enforce organization consistency for days, intervals, profiles,
+roles, and qualifications even when frontend validation is bypassed. All references use
+RESTRICT rather than broad cascades. Definitions cannot be deleted through the API.
+Removing current availability intervals, exceptions, or qualification associations is
+an explicit transactional configuration change; it does not delete volunteers, event
+roles, users, or qualification definitions. Unchanged day and association IDs are retained.
+No historical certification/revocation audit trail is implemented yet.
+
+Qualifications are **coordinator-attested**. No independent verification, certificates,
+expiration, or renewal workflow is claimed. The association records have their own stable
+IDs and UTC timestamps so later migrations can add verification/expiry attributes without
+replacing the relationship model. Ordinary volunteers cannot grant themselves anything.
+Matching names/emails and ProfileAccess grants confer no coordinator authority.
+
+The event-role table gains nullable `eligibility_description` and boolean
+`eligibility_reviewed` defaulting to false. Existing role descriptions remain informational;
+no existing text is silently converted into a mandatory requirement or marked verified.
+
+### Availability semantics and timezone policy
+
+The API stores local wall-clock intervals in the organization's IANA timezone:
+
+1. An exception for the exact local event date **replaces**, rather than augments,
+   the recurring rule. Empty exception intervals mean unavailable for the entire date.
+2. Otherwise use that weekday's recurring intervals. If no recurring day definitions
+   exist and there is no exception, availability is **unknown**, not available.
+3. Once any recurring day is defined, omitted weekdays are unavailable. Empty defined
+   weekdays explicitly preserve unavailability, including an entirely unavailable week.
+4. One interval must cover the complete event, including endpoints. Adjacent intervals
+   are allowed but never merged; two adjacent intervals cannot jointly cover an event.
+5. Inactive volunteers are unavailable and unqualified regardless of other settings.
+
+The service validates strict calendar dates and offset-free clock times using the event
+utilities, rejects overnight/invalid ranges and overlaps, and sorts intervals. Date
+exceptions reject nonexistent/ambiguous DST endpoints. Recurring intervals have no fixed
+date, so their clock values are generic; evaluation uses the event's already validated
+local date/time, not the browser/server timezone. No assignment commitments are considered.
+
+Compared with the prototype, explicit unavailable recurring days are preserved as rows
+rather than being indistinguishable from an empty weekly list. Overlaps are now rejected,
+and impossible calendar dates are strictly rejected. Exception precedence and single-
+interval coverage remain unchanged. Overlap checks, calendar validity, and timezone/DST
+validation are application-level safeguards (SQLite lacks portable interval exclusions
+and strict date types); parent revision checks serialize API edits. Database checks still
+enforce day-kind/weekday validity, interval ordering, uniqueness, and scoped references.
+Raw SQL writers must use the same normalization, validation, and revision policies.
+
+Organization timezone changes are now blocked while **events or availability definitions**
+exist. Availability writes coordinate on the same organization row and revalidate its
+latest timezone under the write lock, preventing a concurrent timezone edit from silently
+reinterpreting saved data. Clearing all availability definitions can restore the ability
+to change timezone if there are no events. Empty explicit day definitions still count.
+
+### API contracts and collection concurrency
+
+All endpoints below require an active coordinator membership in the organization. Existing
+401/403/concealed-404 behavior and CSRF protection apply; even ProfileAccess does not allow
+volunteer self-service in this milestone. The services remain separate from route guards
+so explicit self-service authorization can be introduced later without duplicating rules.
+
+| Method | Organization-scoped path | Purpose |
+| --- | --- | --- |
+| GET/PATCH | `/volunteers/<id>/availability` | Read/replace weekly days and/or exception collection |
+| GET/POST | `/qualifications` | Paginated catalog / idempotent definition creation |
+| GET/PATCH | `/qualifications/<id>` | Definition details/edit with its revision |
+| GET/PATCH | `/volunteers/<id>/qualifications` | Read/replace coordinator-attested qualification set |
+| GET | `/events/<event_id>/roles/<role_id>/requirements` | Current requirements and parent event revision |
+| GET | `/volunteers/<id>/eligibility?event_id=...&role_id=...` | Availability and qualification preview |
+
+Prefix each path with `/api/organizations/<organization_id>`. Qualification catalog paging
+and `q` search follow the existing 50/default, 100/maximum and bounded offset convention.
+POST definitions require a UUID Idempotency-Key and use the shared actor-scoped helper.
+The only writable definition fields are name (200) and description (5000); PATCH needs
+its current revision. Duplicate normalized names return 409 `duplicate_qualification`.
+Canonicalization is performed by the API; raw database writers must supply canonical keys.
+
+Availability PATCH example:
+
+```json
+{
+  "revision": 1,
+  "weekly": [{"weekday": 1, "intervals": [{"start_time":"09:00", "end_time":"12:00"}]}],
+  "exceptions": [{"date":"2027-07-15", "intervals": []}]
+}
+```
+
+GET returns revision, timezone, weekly definitions, and exceptions. Response day IDs are
+informational; write bodies contain only weekday/date and intervals. Each supplied section
+is a **complete replacement** of that section; an omitted section is preserved. To remove
+an exception and restore recurrence, submit the exceptions array without that date (or
+`exceptions: []` to clear all exceptions). To mark a weekday unavailable, retain its row
+with `intervals: []`. To reset recurring availability to unknown, submit `weekly: []`.
+Limits are seven weekdays, 366 exceptions, and 24 intervals per day.
+
+Volunteer qualification PATCH example:
+
+```json
+{"revision":2,"qualification_ids":["QUALIFICATION_ID"]}
+```
+
+GET returns the volunteer revision, IDs, and definition names/descriptions. An empty list
+removes the associations. Up to 100 distinct, organization-owned IDs are allowed; null,
+unknown, duplicate, and foreign IDs are rejected. Names supplied by React are never proof.
+
+Availability and qualification-set updates use the **same volunteer revision as roster
+editing**, via atomic conditional UPDATE before collection writes. Qualification definitions
+have their own revision. Stale updates return 409 and all collection changes roll back.
+Changing availability cannot silently overwrite a simultaneously edited contact/status or
+qualification set. Validation failures leave revision, definitions, and associations intact.
+
+Role requirements remain part of the existing event aggregate PATCH contract:
+
+```json
+{
+  "revision":3,
+  "roles":[{
+    "id":"ROLE_ID", "name":"Serving", "required_count":2,
+    "required_qualification_ids":["QUALIFICATION_ID"],
+    "eligibility_description":"Food safety certification required",
+    "eligibility_reviewed":true
+  }]
+}
+```
+
+Omitting a role's qualification set preserves existing associations on update; `[]` explicitly
+clears it. Foreign IDs are rejected. All role/requirement changes share the parent event
+revision and transaction, including creation and explicit removal. There is no standalone
+role requirement mutation endpoint. Removing a role explicitly removes its requirement links
+in the same transaction, preserving the definitions and unrelated roles/volunteers.
+
+### Eligibility evaluation and UI
+
+`services/evaluation.py` contains pure functions with no Flask or database queries. The
+preview service loads scoped authoritative records and returns availability/qualification
+booleans, reason codes and messages, missing qualification IDs/names, and a combined
+`eligible` flag that means **only available and qualified**. No requirements means no
+qualification restriction; otherwise every required ID must be held. Inactive volunteers
+fail both checks. Cross-organization/profile data is rejected before evaluation.
+
+General role descriptions are informational. Dedicated eligibility notes are conservative:
+nonblank notes remain **needs_review** until there is a nonempty structured requirement set
+AND the coordinator explicitly confirms all notes have been translated into that set.
+Editing eligibility notes or changing the selected requirements resets the UI review
+confirmation; API edits that omit an explicit renewed confirmation reset it too.
+This is deliberately stricter than the prototype, where any explicit tags could suppress
+unresolved text. Clear/move informational text into the general description instead of
+marking unsupported requirements satisfied. Confirmation is not independent certification
+verification. No keyword matching or frontend labels determine eligibility.
+
+The preview UI selects a persisted event/role and displays the server's explanations,
+including unknown availability, incomplete coverage, missing qualifications, inactive
+volunteers, and unresolved eligibility notes. It does not check event lifecycle, assignment
+conflicts, signup requests, or guarantee selection. Cancelled/draft events may be inspected
+by coordinators for planning; a positive preview does not make them scheduling candidates.
+
+The availability editor supports multiple weekday intervals, explicit unavailable days,
+exception creation/editing/removal, timezone labels, validation, saving feedback, and stale-
+edit reload with a previous-draft comparison. Qualification pickers use paginated catalog
+requests and preserve selections from other pages. After a qualification conflict reload, coordinators can explicitly restore the previous
+unsaved selection for review before saving; restoring never submits it automatically.
+Volunteer qualification and event role editors use the existing API client and revision safeguards; no credentials or new data are
+stored in localStorage. Browser coverage uses a different browser timezone from the org.
+
+### Migration and verification
+
+```sh
+source .venv/bin/activate
+python -m flask --app backend/volunteer_scheduler db upgrade
+python -m pytest backend/tests
+npm test
+npm run test:e2e
+npm run build
+git diff --check
+```
+
+Migration 0006 creates the new tables and adds safe defaults to existing roles without
+rewriting/deleting volunteers, events, or roles. Fresh and populated upgrades are tested
+with SQLite foreign keys enabled. Downgrade is deliberately restricted to empty readiness
+and event-role data to avoid destructive SQLite parent-table rebuilds. Live PostgreSQL and
+Redis remain unverified; portable foreign keys/checks and PostgreSQL DDL compilation are
+covered. No automatic database reset, prototype migration, assignments, scheduling, signup,
+waitlists, publication, or volunteer portal is implemented. Next: define explicit assignment
+persistence, overlap/retention rules, and event eligibility policy before adding a scheduler.

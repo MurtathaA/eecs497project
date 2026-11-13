@@ -104,7 +104,7 @@ function OrganizationForm({ organization }) {
     finally { pending.current = false; setBusy(false); }
   }
   return <>
-    <PageHeading title={editing ? "Edit organization" : "Create organization"}>The timezone determines how local event times are interpreted. Once events exist, timezone changes are blocked.</PageHeading>
+    <PageHeading title={editing ? "Edit organization" : "Create organization"}>The timezone determines how local event times are interpreted. Once events or availability definitions exist, timezone changes are blocked.</PageHeading>
     <section className="panel organization-form">
       <form onSubmit={submit} aria-busy={busy}>
         <FormError error={error} />

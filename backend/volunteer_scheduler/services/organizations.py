@@ -3,7 +3,7 @@
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
-from ..models import Event, Organization, OrganizationMembership
+from ..models import AvailabilityDay, Event, Organization, OrganizationMembership
 from ..models.common import timezone_name
 from .validation import text_field
 from ..security import APIError
@@ -75,6 +75,10 @@ def edit_organization(organization_id, payload):
         # UPDATE obtains SQLite's write lock before this query; rejected edits roll back.
         if "timezone" in values and values["timezone"] != organization.timezone:
             has_events = db.session.scalar(db.select(Event.id).where(Event.organization_id == organization_id).limit(1))
+            has_availability = db.session.scalar(db.select(AvailabilityDay.id).where(AvailabilityDay.organization_id == organization_id).limit(1))
+            if has_availability is not None:
+                raise APIError(422, "validation_error", "Timezone changes are blocked while availability definitions exist.",
+                               {"timezone": "This organization has availability definitions. Its timezone cannot be changed."})
             if has_events is not None:
                 raise APIError(422, "validation_error", "Timezone changes are blocked while events exist.",
                                {"timezone": "This organization has events. Its timezone cannot be changed."})

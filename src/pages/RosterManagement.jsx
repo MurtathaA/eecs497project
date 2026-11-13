@@ -12,7 +12,7 @@ const formValues = (row = {}, kind) => ({ name: row.name ?? "", email: row.email
   ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "" } : {}) });
 
 export function OrganizationNavigation({ organizationId }) {
-  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link></nav>;
+  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/qualifications`}>Qualifications</Link></nav>;
 }
 export function RosterLayout() {
   const { organizationId } = useParams();
@@ -58,6 +58,7 @@ export function RosterDetail({ kind }) {
       {kind === "volunteers" && <><p>Status: <strong>{row?.status}</strong></p>{row?.contact_account_id ? <Link to={`${base(organizationId, "contacts")}/${row.contact_account_id}`}>View associated contact</Link> : <p>No contact account associated.</p>}</>}
       <p><Link to={base(organizationId, kind)}>Back to {title(kind).toLowerCase()}</Link></p>
     </section>
+    {kind === "volunteers" && row && <section className="panel"><h2>Availability and qualifications</h2><div className="actions"><Link className="button" to={`${base(organizationId, kind)}/${row.id}/availability`}>Manage availability</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/qualifications`}>Manage volunteer qualifications</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/eligibility`}>Eligibility preview</Link></div></section>}
     {kind === "contacts" && row && <ContactVolunteers key={row.id} organizationId={organizationId} contactId={row.id} />}
   </ResourceState>;
 }

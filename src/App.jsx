@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
+import { QualificationCatalog, QualificationEditor, VolunteerReadiness, EligibilityPreview } from "./pages/ReadinessManagement.jsx";
 import { EventDirectory, EventDetailPage, EventEditor } from "./pages/EventManagement.jsx";
 import { RosterLayout, RosterDirectory, RosterDetail, RosterEditor } from "./pages/RosterManagement.jsx";
 import { message } from "./api/resources.jsx";
@@ -56,6 +57,12 @@ export default function App() {
   return <AuthProvider><div className="entry-layout"><main id="main-content" className="entry-main" tabIndex={-1}>
     <Routes><Route path="/login" element={<Login />} /><Route element={<ProtectedRoute />}><Route element={<Layout />}><Route path="/organizations" element={<Organizations />} /><Route path="/organizations/new" element={<OrganizationCreate />} /><Route path="/organizations/:organizationId/edit" element={<OrganizationEdit />} /><Route path="/organizations/:organizationId" element={<Workspace />} />
       <Route path="/organizations/:organizationId" element={<RosterLayout />}>
+        <Route path="qualifications" element={<QualificationCatalog />} />
+        <Route path="qualifications/new" element={<QualificationEditor />} />
+        <Route path="qualifications/:qualificationId/edit" element={<QualificationEditor editing />} />
+        <Route path="volunteers/:recordId/availability" element={<VolunteerReadiness kind="availability" />} />
+        <Route path="volunteers/:recordId/qualifications" element={<VolunteerReadiness kind="qualifications" />} />
+        <Route path="volunteers/:recordId/eligibility" element={<EligibilityPreview />} />
         <Route path="events" element={<EventDirectory />} />
         <Route path="events/new" element={<EventEditor />} />
         <Route path="events/:eventId" element={<EventDetailPage />} />

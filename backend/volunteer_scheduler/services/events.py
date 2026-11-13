@@ -91,7 +91,7 @@ def validate_event(payload, zone, existing=None):
     return values
 
 
-def role_changes(payload, existing_roles=(), creating=False):
+def role_changes(payload, existing_roles=(), creating=False, organization_id=None):
     known = {role.id: role for role in existing_roles}
     errors, upserts, seen, removals = {}, [], set(), payload.get("remove_role_ids", [])
     if not isinstance(removals, list) or any(not isinstance(item, str) for item in removals):
@@ -106,7 +106,7 @@ def role_changes(payload, existing_roles=(), creating=False):
         if not isinstance(item, dict):
             errors[prefix] = "Expected a role object."
             continue
-        for key in item.keys() - {"id", "name", "description", "required_count"}:
+        for key in item.keys() - {"id", "name", "description", "required_count", "required_qualification_ids", "eligibility_description", "eligibility_reviewed"}:
             errors[f"{prefix}.{key}"] = "This field is not permitted."
         identity = item.get("id")
         if "id" in item and (creating or not isinstance(identity, str) or identity not in known or identity in seen or identity in removals):
@@ -123,6 +123,35 @@ def role_changes(payload, existing_roles=(), creating=False):
         if type(count) is not int or not 1 <= count <= 1000000:
             errors[f"{prefix}.required_count"] = "Use a positive whole number, at most 1000000."
         values["required_count"] = count
+        previous = known.get(identity) if isinstance(identity, str) else None
+        try:
+            values["eligibility_description"] = text_field("eligibility_description", item.get("eligibility_description", previous.eligibility_description if previous else None), 5000)
+        except ValueError as error:
+            errors[f"{prefix}.eligibility_description"] = str(error)
+        values["eligibility_reviewed"] = item.get("eligibility_reviewed", previous.eligibility_reviewed if previous else False)
+        if type(values["eligibility_reviewed"]) is not bool:
+            errors[f"{prefix}.eligibility_reviewed"] = "Use true or false."
+        ids = item.get("required_qualification_ids", [] if creating or not previous else None)
+        if ids is not None:
+            from .readiness import qualification_ids
+            try:
+                qualification_ids(organization_id, ids)
+                ids = sorted(ids)
+            except APIError as error:
+                errors[f"{prefix}.required_qualification_ids"] = error.message
+                ids = None
+        elif "required_qualification_ids" in item:
+            errors[f"{prefix}.required_qualification_ids"] = "Provide a qualification ID list, not null."
+        if previous and "eligibility_reviewed" not in item:
+            notes_changed = values.get("eligibility_description") != previous.eligibility_description
+            requirements_changed = False
+            if ids is not None:
+                from ..models import RoleQualification
+                old_ids = set(db.session.scalars(db.select(RoleQualification.qualification_id).where(RoleQualification.organization_id == organization_id, RoleQualification.role_id == identity)))
+                requirements_changed = old_ids != set(ids)
+            if notes_changed or requirements_changed:
+                values["eligibility_reviewed"] = False
+        values["required_qualification_ids"] = ids
         upserts.append((identity, values))
     if errors:
         invalid(errors)
@@ -133,6 +162,21 @@ def role_changes(payload, existing_roles=(), creating=False):
     if len(names) != len(set(names)):
         invalid({"roles": "Role names must be distinct within this event."})
     return upserts, removals
+
+
+def persist_role(org, event_id, identity, values):
+    from ..models import RoleQualification
+    from .readiness import replace_links
+    values = dict(values)
+    ids = values.pop("required_qualification_ids")
+    if identity:
+        db.session.execute(db.update(EventRole).where(EventRole.organization_id == org, EventRole.event_id == event_id, EventRole.id == identity).values(**values))
+    else:
+        row = EventRole(organization_id=org, event_id=event_id, **values)
+        db.session.add(row); db.session.flush()
+        identity = row.id
+    if ids is not None:
+        replace_links(RoleQualification, org, "role_id", identity, ids)
 
 
 def get_event(organization_id, event_id):
@@ -146,7 +190,7 @@ def create_event(organization_id, actor_id, payload, key):
     # Same parent lock as organization timezone edits. SQLite locks on the first write.
     organization = db.session.scalar(db.select(Organization).where(Organization.id == organization_id).with_for_update())
     values = validate_event(payload, organization.timezone)
-    roles, _ = role_changes(payload, creating=True)
+    roles, _ = role_changes(payload, creating=True, organization_id=organization_id)
     key, fingerprint = creation_identity({**values, "roles": sorted([item for _, item in roles], key=lambda item: item["name"].casefold())}, key, actor_id)
     def replay():
         row = db.session.scalar(db.select(Event).where(Event.organization_id == organization_id, Event.creation_key == key))
@@ -165,7 +209,7 @@ def create_event(organization_id, actor_id, payload, key):
         db.session.add(row)
         db.session.flush()
         for _, role in roles:
-            db.session.add(EventRole(organization_id=organization_id, event_id=row.id, **role))
+            persist_role(organization_id, row.id, None, role)
         db.session.commit()
         return row, True
     except IntegrityError:
@@ -186,19 +230,18 @@ def edit_event(organization_id, event_id, payload):
             and 1 <= payload["revision"] <= 2147483646 and row.revision != payload["revision"]):
         raise APIError(409, "stale_revision", "Another coordinator changed this event or its roles. Reload the latest version.")
     values = validate_event(payload, organization.timezone, row)
-    roles, removals = role_changes(payload, row.roles)
+    roles, removals = role_changes(payload, row.roles, organization_id=organization_id)
     try:
         result = db.session.execute(db.update(Event).where(Event.organization_id == organization_id, Event.id == event_id,
             Event.revision == payload["revision"]).values(**values, revision=payload["revision"] + 1).execution_options(synchronize_session=False))
         if result.rowcount != 1:
             raise APIError(409, "stale_revision", "Another coordinator changed this event or its roles. Reload the latest version.")
+        from ..models import RoleQualification
         for identity in removals:
+            db.session.execute(db.delete(RoleQualification).where(RoleQualification.organization_id == organization_id, RoleQualification.role_id == identity))
             db.session.execute(db.delete(EventRole).where(EventRole.organization_id == organization_id, EventRole.event_id == event_id, EventRole.id == identity))
         for identity, role in roles:
-            if identity:
-                db.session.execute(db.update(EventRole).where(EventRole.organization_id == organization_id, EventRole.event_id == event_id, EventRole.id == identity).values(**role))
-            else:
-                db.session.add(EventRole(organization_id=organization_id, event_id=event_id, **role))
+            persist_role(organization_id, event_id, identity, role)
         db.session.commit()
         return get_event(organization_id, event_id)
     except IntegrityError:
