@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { VolunteerGroup } from "./SchedulingManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
 import { Field, FormError, PageHeading } from "../components/UI.jsx";
@@ -12,7 +13,7 @@ const formValues = (row = {}, kind) => ({ name: row.name ?? "", email: row.email
   ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "" } : {}) });
 
 export function OrganizationNavigation({ organizationId }) {
-  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/qualifications`}>Qualifications</Link></nav>;
+  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/qualifications`}>Qualifications</Link><Link className="button" to={`${base(organizationId, "groups")}`}>Groups</Link><Link className="button" to={`${base(organizationId, "scheduling")}`}>Scheduling</Link></nav>;
 }
 export function RosterLayout() {
   const { organizationId } = useParams();
@@ -59,6 +60,7 @@ export function RosterDetail({ kind }) {
       <p><Link to={base(organizationId, kind)}>Back to {title(kind).toLowerCase()}</Link></p>
     </section>
     {kind === "volunteers" && row && <section className="panel"><h2>Availability and qualifications</h2><div className="actions"><Link className="button" to={`${base(organizationId, kind)}/${row.id}/availability`}>Manage availability</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/qualifications`}>Manage volunteer qualifications</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/eligibility`}>Eligibility preview</Link></div></section>}
+    {kind === "volunteers" && row && <VolunteerGroup key={row.id} organizationId={organizationId} volunteerId={row.id} />}
     {kind === "contacts" && row && <ContactVolunteers key={row.id} organizationId={organizationId} contactId={row.id} />}
   </ResourceState>;
 }

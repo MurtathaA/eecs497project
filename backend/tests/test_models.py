@@ -320,7 +320,7 @@ def test_populated_schema_cannot_be_downgraded(records, schema):
     assert "Refusing to downgrade" in str(result.exception.__context__)
     assert set(inspect(db.engine).get_table_names()) == {"alembic_version", *db.metadata.tables}
     assert db.session.get(VolunteerProfile, "profile-a").name == "Volunteer"
-    assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006_readiness"
+    assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007_scheduling"
 
 
 def test_migration_refuses_existing_unversioned_tables(app):
@@ -361,7 +361,7 @@ def test_startup_preserves_migrated_database(tmp_path):
     assert database.read_bytes() == original_bytes
     with reopened.app_context():
         assert db.session.get(Organization, "preserve-org").name == "Keep records"
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006_readiness"
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007_scheduling"
         db.session.remove()
         db.engine.dispose()
 

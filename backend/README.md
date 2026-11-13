@@ -1,8 +1,7 @@
 # Volunteer Desk backend
 
-The Flask foundation is independent of the React frontend. Existing coordinator
-workflows still use React state and localStorage; starting Flask is optional for
-those workflows. Python **3.10 or later** is required (verified with Python 3.12).
+Flask serves the authenticated React coordinator application. The development-only
+prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.10 or later** is required (verified with Python 3.12).
 
 ## Architecture
 
@@ -14,11 +13,14 @@ those workflows. Python **3.10 or later** is required (verified with Python 3.12
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
 - `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
-- `models/`: eight core entities, revocable login sessions, five readiness tables, and shared validation conventions.
+- `models/`: eight core entities, revocable login sessions, five readiness tables, seven scheduling tables, and shared validation conventions (21 tables total).
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
 - `services/readiness.py`: transactional availability/qualification collections and catalog.
+- `services/groups.py`: revisioned required-together membership and decision revocation.
+- `services/scheduling.py`: snapshots, explicit proposal validation/persistence, and readiness.
+- `services/scheduling_inputs.py`: shared organization writer lock and published lifecycle guards.
 - `services/evaluation.py`: request-independent availability and qualification calculations.
 - `security.py`: Origin/Referer checks, JSON security errors, and private API response headers.
 - `cli.py`: trusted operator provisioning commands.
@@ -143,8 +145,8 @@ Memberships also reference valid users and organizations. Unique constraints rej
 duplicate memberships, duplicate profile access, and duplicate normalized user
 emails. Organization-scoped unique keys on contacts, profiles, events, and roles
 allow future assignment schemas to enforce the same organization boundaries.
-Future assignments must also enforce that a selected role belongs to their event;
-no assignment tables are added here.
+The scheduling tables described below additionally enforce that each selected role belongs
+to the referenced event, including for raw SQL writes.
 
 All foreign keys use `RESTRICT` for deletion and key updates. There are no delete
 cascades or broad deletion APIs. ORM relationships are **read-only navigation**
@@ -166,9 +168,9 @@ are lowercase checked strings, rather than database-native enums:
 These values correspond to the frontend's title-case labels; there is no automatic
 browser synchronization. Prototype labels such as contact-account source, derived
 coverage counts, and transient draft UI state do not become database fields.
-Role preferences, groups, event exclusions, interest, assignments, publication history,
-and overrides require later schema design and remain in the existing frontend.
-Availability and qualifications now have separate relational persistence described below.
+Role preferences, event exclusions, and interest remain prototype-only. Availability,
+qualifications, groups, drafts, assignments, and separation decisions now have relational
+persistence described below; generation and publication workflows remain deferred.
 
 ### Validation boundaries and time policy
 
@@ -748,11 +750,10 @@ cross-organization rejection, and stale-edit recovery, alongside the existing de
 
 The localStorage demo, its scheduling algorithm, and stored browser records are unchanged.
 Compared with that prototype, the database profile allows a missing contact and currently
-has no availability, qualification tags, preferred roles, scheduling groups/history, or
-assignment fields. Those features remain deferred. No permanent deletion,
-scheduling persistence, public registration, household login, or self-service delegation
-is implemented. Live PostgreSQL/Redis remain unverified. Next: define assignment/availability integrity rules, keeping
-scheduling and volunteer self-service as explicit later milestones.
+supports separate availability, qualifications, groups, and assignment persistence as
+described below. Preferred roles remain deferred. No permanent profile deletion, public
+registration, household login, or self-service delegation is implemented. Live PostgreSQL/Redis
+remain unverified. Generation, publication, and volunteer self-service remain later milestones.
 
 ## Database-backed events and staffing roles
 
@@ -761,7 +762,8 @@ event with staffing roles, edit details/requirements, and cancel/reopen it. All 
 GET/list/POST/PATCH routes are coordinator-only. Volunteer-facing opportunity browsing
 is deferred; neither volunteer memberships nor ProfileAccess grants expose draft event
 information. Existing authentication, CSRF, 403 role checks, and concealed 404 scope
-rules remain authoritative. No assignment/signup, coverage, or scheduling API exists.
+rules remain authoritative. Group management and a read-only scheduling-readiness API
+are described below; generation/publication/signup APIs do not exist.
 
 ```text
 GET, POST    /api/organizations/<organization_id>/events
@@ -851,10 +853,10 @@ There are no separate role endpoints to bypass the parent revision. Ordinary ORM
 writes also use version checking; raw SQL/bulk tools must follow the same aggregate
 revision policy, including when changing roles directly.
 
-Role removal is allowed now because backend assignments do not exist. The UI confirms
-removal of persisted roles; unsaved rows can be discarded directly. Future assignment
-foreign keys/services must restrict removal or define an explicit retention/reassignment
-policy before scheduling is introduced. No assignment side effects are implemented.
+The UI confirms removal of persisted roles; unsaved rows can be discarded directly.
+Assignment foreign keys now restrict removal of referenced roles (including draft proposals).
+The aggregate edit rolls back on a restricted removal, preserving roles and requirements.
+There are no implicit reassignment or assignment-deletion side effects.
 
 ### Local times and event lifecycle
 
@@ -903,7 +905,7 @@ Apply `0005_events.py` explicitly with the usual `flask ... db upgrade`. It adds
 revision defaults of 1 plus nullable internal creation identity/fingerprint fields and
 an organization-scoped unique index. Existing events, roles, IDs, and local times are
 preserved using ADD COLUMN with foreign keys enabled. Downgrade refuses populated events.
-There are no new production domain tables or assignment schemas. Existing legacy events
+Migration 0005 adds no domain tables; assignment schemas arrive in 0007. Existing legacy events
 with no roles must add staffing requirements before an API edit can satisfy the new
 1–100 role policy; no speculative roles are automatically seeded.
 
@@ -913,11 +915,10 @@ concurrent parent/role changes, actor-scoped creation retries, DST/calendar vali
 filter composition, and real browser create/edit/remove/cancel/reload flows. Browser
 coverage includes a different browser timezone and the unchanged demo scheduling suite.
 
-Deferred: assignments, scheduling generation/publication, volunteer event browsing/signup,
-overnight events, notifications, event deletion, and
-completed lifecycle semantics. Live PostgreSQL and Redis remain unverified. Next: define
-and implement volunteer availability/qualification data or explicit assignment persistence
-and integrity rules before adding a scheduling service; neither is inferred from the demo.
+Deferred: scheduling generation/publication, volunteer event browsing/signup, overnight
+events, notifications, event deletion, and completed lifecycle semantics. Live PostgreSQL
+and Redis remain unverified. Availability, qualifications, and scheduling persistence now
+build on these event contracts as described below.
 
 ## Persistent availability, qualifications, and eligibility preview
 
@@ -1125,6 +1126,147 @@ rewriting/deleting volunteers, events, or roles. Fresh and populated upgrades ar
 with SQLite foreign keys enabled. Downgrade is deliberately restricted to empty readiness
 and event-role data to avoid destructive SQLite parent-table rebuilds. Live PostgreSQL and
 Redis remain unverified; portable foreign keys/checks and PostgreSQL DDL compilation are
-covered. No automatic database reset, prototype migration, assignments, scheduling, signup,
-waitlists, publication, or volunteer portal is implemented. Next: define explicit assignment
-persistence, overlap/retention rules, and event eligibility policy before adding a scheduler.
+covered. No automatic database reset, prototype import, generation, signup, waitlists,
+publication, or volunteer portal is implemented. Scheduling persistence and group integrity
+now extend this foundation below.
+
+## Scheduling foundation
+
+Apply migration `0007_scheduling` with `python -m flask --app backend/volunteer_scheduler db upgrade`
+before starting Flask/Vite. It adds seven tables, plus a unique role `(organization_id,
+event_id, id)` index before installing dependent foreign keys. Existing availability,
+qualifications, events, roles, IDs, revisions, and organization-local times are preserved.
+No data import or reset occurs. Empty schemas can downgrade/upgrade; downgrades refuse
+populated scheduling tables or event roles before removing any scheduling table.
+
+### Group and readiness API contracts
+
+All routes require an active organization coordinator. Anonymous requests return 401;
+active volunteer members return 403; unrelated/inactive memberships and foreign record IDs
+are concealed with 404. Unsafe requests retain session CSRF and Origin/Referer validation.
+These permissions do not come from contact accounts or profile access grants.
+
+```text
+GET, POST            /api/organizations/<org>/groups
+GET, PATCH, DELETE   /api/organizations/<org>/groups/<group>
+GET                  /api/organizations/<org>/scheduling
+```
+
+Group creation requires a UUID `Idempotency-Key` (scoped to organization and actor):
+
+```json
+{"name":"Shared transport","description":"Arrive together","member_ids":["profile-a","profile-b"]}
+```
+
+Responses wrap `group` with stable `id`, `name`, `description`, `revision`, `archived`,
+`member_ids`, and `members` (`id`, `name`, `status`). Creation is 201; an identical retry is
+200, even after later membership changes/removal. A changed payload under the same key is
+409 `idempotency_conflict`. Member order does not change request identity. No fields other
+than name/description/member_ids are accepted. PATCH includes the current integer `revision`
+and at least one editable field; omitted members are preserved. Successful edits increment
+revision; stale revisions return 409 `stale_revision` without partial membership changes.
+Membership lists require 2–100 distinct same-organization profiles; inactive members may
+remain grouped, but cannot be assigned. A unique database constraint allows one current
+group per volunteer. Names are required (200 characters); descriptions allow 5000.
+
+DELETE sends `{"revision":2}` and returns 204. It archives the group and a membership
+snapshot, removes current membership links, and revokes current separation decisions in the
+same transaction. Profiles and historical group IDs remain stored. Removed groups cannot
+be edited or reactivated; members may join a new group. GET detail can show an archived
+group; directory/profile membership queries list current groups only. Directory parameters:
+`q` (literal name substring, max 200), `limit` (1–100, default 50), `offset` (0–1000000),
+and optional `volunteer_id` (must exist in scope). Responses include `groups` and the usual
+`page` object. No automatic retry of unsafe requests occurs.
+
+GET `/scheduling` is read-only: timezone, active volunteer/open event/qualification/group
+counts, draft count, the latest 50 drafts (`id`, `revision`, `stale`), current published
+assignment count, `published_needs_review`, structured `published_issues`, and false
+`generation_available`/`publication_available` flags. React **Groups** supports member
+selection/search/pagination, detail/profile links, editing, conflict reload with preserved
+drafts and explicit restoration, and confirmed removal. **Scheduling** connects the real
+preparation screens and reports saved state. Neither screen fabricates scheduling results.
+
+### Persistence and transactional rules
+
+| Model/table | Responsibility |
+| --- | --- |
+| SchedulingGroup / scheduling_groups | Required-together policy, revision, creation identity, removal snapshot |
+| SchedulingGroupMember / scheduling_group_members | Current scoped membership; one group per profile |
+| ScheduleDraft / schedule_drafts | Actor, draft/superseded/published status, revision, captured input snapshot/fingerprint, review/publication metadata |
+| ScheduleDraftEvent / schedule_draft_events | Explicit selected events, scoped to draft and organization |
+| ProposedAssignment / proposed_assignments | Proposed placements, scoped to selected event, event role and profile |
+| PublishedAssignment / published_assignments | Current placements, source draft/event, publishing coordinator and timestamp |
+| GroupSeparationOverride / group_separation_overrides | Draft/published acknowledgment, group revision, exact member/present sets, coordinator, reason, acknowledgment/revocation times |
+
+Composite foreign keys enforce organization boundaries and ensure a role actually belongs
+to the assigned event. Unique constraints reject duplicate person/event placements within
+a draft and within current published assignments. Scoped membership foreign keys protect
+actor identity; runtime services also require an active coordinator. Checks enforce draft
+status, override stage, positive revisions, and nonblank reasons/names. Partial unique indexes
+allow only one unrevoked draft decision per draft/group/event, and one published decision
+per group/event. All references use RESTRICT; deleting a referenced role fails atomically.
+
+Cross-row rules require **transactional application validation**, not simple SQL checks:
+minimum group size, inactive/closed lifecycle policy, role capacity, single-interval full-event
+availability, all required qualifications, unresolved eligibility notes, overlapping commitments,
+and acknowledgment applicability. `validate_assignments` reuses the existing evaluation
+functions and returns structured codes/messages (`invalid_reference`, `capacity`,
+`duplicate_position`, `event_not_open`, `inactive_volunteer`, `availability`, `qualification`,
+`overlap`, `group_separation`). Only incomplete groups may be acknowledged; other violations
+cannot be bypassed. No assignment is required just to fill every capacity: partial staffing
+is allowed. Events must be Open, volunteers active, and intervals on the same organization-local
+date overlap only when `start < other_end` and `end > other_start`; touching endpoints are valid.
+
+Internal `create_draft(org, event_ids, actor)` stores an empty draft for 1–500 distinct Open
+same-organization events. `save_proposal(org, draft_id, expected_revision, assignments, actor)`
+validates explicit placements and atomically replaces proposals under a draft revision.
+These are integration services, **not generation or public manual-adjustment endpoints**.
+They never write published assignments. Validation failure rolls back both placements and
+revision. Changes in actual source rows/revisions produce a SHA-256 fingerprint mismatch;
+a stale/non-draft proposal cannot be saved. The snapshot conservatively covers the entire
+organization, including unselected inputs and published decisions; unrelated organization
+changes do not affect it. Draft/proposal edits do not themselves change source fingerprints.
+
+All current scheduling-input writers and proposal services serialize on the same organization
+row, with a harmless parent UPDATE for SQLite and row locks on PostgreSQL. This protects
+validation and snapshot capture against cooperative writers; future engine/manual/publication
+services must acquire that lock before reading or mutating inputs. Direct SQL/import writers
+must follow the same transaction protocol and validation rules. Database constraints alone
+do not enforce capacity, active coordinator roles, or acknowledgment JSON semantics.
+
+Membership changes/removal permanently revoke both draft and published separation decisions.
+Restoring an earlier membership list does not revive them. Renaming a group alone preserves
+applicability to identical member/present sets, while the revision still makes drafts stale.
+The reason and deciding coordinator remain stored for future review. Manual acknowledgment
+creation/approval is deliberately deferred with generation/publication.
+
+`publication_context(org, selected_event_ids)` returns current assignments and active published
+decisions outside the selection. Proposal validation considers those retained assignments for
+capacity/overlap conflicts. A future subset publisher must replace **only selected events**,
+preserve outside records/decisions, revalidate inside decisions, and publish atomically under
+the same lock and revisions. No publication writer is implemented in this milestone.
+
+Existing published assignments block volunteer inactivation, moving an event out of Open,
+and shrinking capacity below current occupancy (409 `published_assignment_conflict`, whole
+edit rolled back). Other input edits preserve published rows and readiness revalidates them
+against current availability, qualifications, time conflicts, lifecycle, and group decisions.
+There is no implicit unassignment or automatic republishing. A flagged schedule requires the
+next milestone's review/publication workflow.
+
+### Verification and next milestone
+
+Run the five regression commands above. Focused coverage includes groups, authorization,
+CSRF, member/assignment foreign keys, duplicate/capacity rejection, atomic rollback, draft/
+published separation, snapshot invalidation, permanent acknowledgment revocation, retained
+outside commitments, and real concurrent group/proposal/input writers on temporary file SQLite.
+Fresh and populated readiness-to-scheduling migrations, metadata equivalence, PostgreSQL DDL
+compilation, and guarded downgrade are covered. Browser tests cover real persisted group
+creation/edit/removal, stale-edit recovery, profile membership, and read-only readiness;
+existing availability/qualification/browser-timezone tests remain in the full suite.
+Live PostgreSQL concurrency and Redis are not verified.
+
+The next milestone should implement engine generation, manual adjustments/acknowledgments,
+and publication **together**, with transaction/concurrency tests for stale input rejection,
+subset retention, publication failure rollback, and simultaneous input/decision writers.
+Volunteer self-service, signup/waitlists, notifications, reporting, advanced group types,
+qualification expiration/verification, and elaborate schedule history remain deferred.

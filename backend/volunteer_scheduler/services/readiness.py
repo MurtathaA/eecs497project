@@ -7,6 +7,7 @@ from ..models import AvailabilityDay, AvailabilityInterval, Qualification, Volun
 from ..models.event import local_to_utc
 from ..security import APIError
 from .events import calendar_date, clock_time, get_event
+from .scheduling_inputs import lock_inputs
 from .roster import scoped_record
 from .validation import text_field
 from .idempotency import creation_identity
@@ -38,7 +39,7 @@ def bump_volunteer(org, volunteer_id, revision):
 
 def availability_days(org, volunteer_id):
     return db.session.scalars(db.select(AvailabilityDay).where(AvailabilityDay.organization_id == org,
-        AvailabilityDay.volunteer_id == volunteer_id).options(selectinload(AvailabilityDay.intervals))).all()
+        AvailabilityDay.volunteer_id == volunteer_id).options(selectinload(AvailabilityDay.intervals)).execution_options(populate_existing=True)).all()
 
 
 def availability_snapshot(org, volunteer_id):
@@ -107,10 +108,8 @@ def update_availability(org, volunteer_id, payload):
     zone = db.session.get(Organization, org).timezone
     changes = {section: validate_days(section, payload[section], zone) for section in ("weekly", "exceptions") if section in payload}
     try:
+        organization = lock_inputs(org)
         bump_volunteer(org, volunteer_id, expected)
-        organization = db.session.scalar(db.select(Organization).where(Organization.id == org).with_for_update())
-        db.session.execute(db.update(Organization).where(Organization.id == org).values(revision=Organization.revision, updated_at=Organization.updated_at).execution_options(synchronize_session=False))
-        db.session.refresh(organization)
         changes = {section: validate_days(section, payload[section], organization.timezone) for section in changes}
         for section, definitions in changes.items():
             existing = {day.weekday if section == "weekly" else day.date: day for day in availability_days(org, volunteer_id)
@@ -173,6 +172,7 @@ def update_volunteer_qualifications(org, volunteer_id, payload):
     expected = revision_payload(payload, {"qualification_ids"})
     rows = qualification_ids(org, payload.get("qualification_ids"))
     try:
+        lock_inputs(org)
         bump_volunteer(org, volunteer_id, expected)
         replace_links(VolunteerQualification, org, "volunteer_id", volunteer_id, [item.id for item in rows])
         db.session.commit()
@@ -212,6 +212,7 @@ def save_qualification(org, actor, payload, key=None, record_id=None):
                 raise APIError(409, "idempotency_conflict", "This request already saved different values.")
             return existing, False
     try:
+        lock_inputs(org)
         if record_id:
             result = db.session.execute(db.update(Qualification).where(Qualification.id == record_id, Qualification.organization_id == org,
                 Qualification.revision == expected).values(**values, revision=expected + 1).execution_options(synchronize_session=False))

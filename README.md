@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-An interactive, low-fidelity volunteer coordinator prototype built with React, Vite, JavaScript, and plain CSS. **Priority 1 and Priority 2 are implemented. Priority 3 is intentionally deferred.** The preserved development demo runs in the browser with fictional data and localStorage persistence. The main React application now signs into Flask and displays authorized database organizations. The local coordinator prototype remains separate. See [backend setup and development](backend/README.md).
+Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, and scheduling-group management. Proposed and published assignment persistence is ready for engine integration; generation and publication are deferred. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
 
 ## Run locally
 
@@ -22,7 +22,7 @@ npm run preview
 
 Hash-based routes support refreshes without server route configuration. Changes persist in the same browser and origin. A different port, browser profile, or device has separate storage.
 
-## Completed functionality
+## Preserved development demo functionality
 
 Priority 1 remains intact: organization creation/selection/switching, dashboard statistics, event list/calendar, event and role editing, volunteer search/filtering, multi-person accounts, profile editing/reassociation, and confirmed demo reset.
 
@@ -231,5 +231,35 @@ self-service. The local demo and its scheduling engine remain unchanged.
 
 Apply migration 0006 with `python -m flask --app backend/volunteer_scheduler db upgrade`.
 See [backend contracts and semantics](backend/README.md) for request examples, constraints,
-timezone-change restrictions, and differences from the prototype. Scheduling, signup,
-assignments, publication, and a complete volunteer portal remain deferred.
+timezone-change restrictions, and differences from the prototype. Schedule generation, signup, publication, and a complete volunteer portal remain deferred.
+Assignment persistence and group management are described below.
+
+## Persistent scheduling foundation
+
+Authenticated coordinators can open **Groups** to create required-together groups, select
+2–100 members, edit membership and descriptions, and confirm removal without deleting people.
+Volunteer profiles show their current group. One profile belongs to at most one active group;
+contact accounts remain independent. Group conflict reloads preserve unsaved changes for review.
+
+**Scheduling** links the existing availability, qualifications, events, and groups workflows
+and shows real saved draft/published state. It shows stale drafts and published schedules needing
+review after input changes. It does not generate, manually adjust, acknowledge exceptions,
+or publish schedules yet. Those workflows will be delivered together in the next milestone.
+
+Migration **0007_scheduling** adds seven tables for groups/members, drafts/selected events,
+proposals, current published assignments, and explicit group-separation decisions. Apply it
+without resetting data:
+
+```sh
+source .venv/bin/activate
+python -m flask --app backend/volunteer_scheduler db upgrade
+```
+
+Proposal persistence validates single-interval availability, all qualifications, conservative
+eligibility notes, role capacity, one position per person per event, overlaps, and groups.
+It preserves current published records, including assignments and applicable decisions outside
+an event selection. Group membership edits permanently revoke older separation acknowledgments;
+changing membership back does not reactivate them. Incompatible published lifecycle/capacity
+changes are blocked, while changed eligibility inputs leave published rows in place and flag
+review. See [backend contracts and invariants](backend/README.md#scheduling-foundation) for
+transactional rules and integration boundaries.

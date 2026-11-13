@@ -11,6 +11,7 @@ from ..models.event import local_to_utc
 from ..security import APIError
 from .idempotency import creation_identity
 from .validation import text_field
+from .scheduling_inputs import lock_inputs, guard_published_lifecycle
 
 STATUS = ("draft", "open", "cancelled")
 PRIORITY = ("low", "medium", "high")
@@ -187,8 +188,7 @@ def get_event(organization_id, event_id):
 
 
 def create_event(organization_id, actor_id, payload, key):
-    # Same parent lock as organization timezone edits. SQLite locks on the first write.
-    organization = db.session.scalar(db.select(Organization).where(Organization.id == organization_id).with_for_update())
+    organization = lock_inputs(organization_id)
     values = validate_event(payload, organization.timezone)
     roles, _ = role_changes(payload, creating=True, organization_id=organization_id)
     key, fingerprint = creation_identity({**values, "roles": sorted([item for _, item in roles], key=lambda item: item["name"].casefold())}, key, actor_id)
@@ -201,10 +201,6 @@ def create_event(organization_id, actor_id, payload, key):
     if existing:
         return existing, False
     try:
-        # A harmless parent write coordinates SQLite event creation with timezone edits.
-        db.session.execute(db.update(Organization).where(Organization.id == organization_id).values(revision=Organization.revision, updated_at=Organization.updated_at).execution_options(synchronize_session=False))
-        db.session.refresh(organization)
-        validate_event(payload, organization.timezone)
         row = Event(organization_id=organization_id, creation_key=key, creation_fingerprint=fingerprint, **values)
         db.session.add(row)
         db.session.flush()
@@ -224,6 +220,7 @@ def create_event(organization_id, actor_id, payload, key):
 
 
 def edit_event(organization_id, event_id, payload):
+    lock_inputs(organization_id)
     row = get_event(organization_id, event_id)
     organization = db.session.get(Organization, organization_id)
     if (isinstance(payload, dict) and type(payload.get("revision")) is int
@@ -236,11 +233,15 @@ def edit_event(organization_id, event_id, payload):
             Event.revision == payload["revision"]).values(**values, revision=payload["revision"] + 1).execution_options(synchronize_session=False))
         if result.rowcount != 1:
             raise APIError(409, "stale_revision", "Another coordinator changed this event or its roles. Reload the latest version.")
+        if values.get("status", row.status) != "open":
+            guard_published_lifecycle(organization_id, event_id=event_id)
         from ..models import RoleQualification
         for identity in removals:
             db.session.execute(db.delete(RoleQualification).where(RoleQualification.organization_id == organization_id, RoleQualification.role_id == identity))
             db.session.execute(db.delete(EventRole).where(EventRole.organization_id == organization_id, EventRole.event_id == event_id, EventRole.id == identity))
         for identity, role in roles:
+            if identity:
+                guard_published_lifecycle(organization_id, role_id=identity, capacity=role["required_count"])
             persist_role(organization_id, event_id, identity, role)
         db.session.commit()
         return get_event(organization_id, event_id)

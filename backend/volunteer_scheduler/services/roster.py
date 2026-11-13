@@ -8,6 +8,7 @@ from ..models import ContactAccount, VolunteerProfile
 from ..security import APIError
 from .validation import text_field
 from .idempotency import creation_identity
+from .scheduling_inputs import lock_inputs, guard_published_lifecycle
 
 MODELS = {"contacts": ContactAccount, "volunteers": VolunteerProfile}
 
@@ -94,6 +95,8 @@ def create_record(kind, organization_id, payload, key):
     if existing is not None:
         return existing, False
     try:
+        if kind == "volunteers":
+            lock_inputs(organization_id)
         check_contact(organization_id, values)
         row = model(organization_id=organization_id, creation_key=key, creation_fingerprint=fingerprint, **values)
         db.session.add(row)
@@ -115,6 +118,8 @@ def edit_record(kind, organization_id, record_id, payload):
     model = MODELS[kind]
     scoped_record(kind, organization_id, record_id)
     try:
+        if kind == "volunteers":
+            lock_inputs(organization_id)
         check_contact(organization_id, values)
         result = db.session.execute(db.update(model).where(
             model.id == record_id, model.organization_id == organization_id,
@@ -122,6 +127,8 @@ def edit_record(kind, organization_id, record_id, payload):
         ).values(**values, revision=payload["revision"] + 1).execution_options(synchronize_session=False))
         if result.rowcount != 1:
             raise APIError(409, "stale_revision", "Another coordinator changed this record. Reload the latest version before saving.")
+        if kind == "volunteers" and values.get("status") == "inactive":
+            guard_published_lifecycle(organization_id, volunteer_id=record_id)
         db.session.commit()
         return db.session.get(model, record_id)
     except IntegrityError:

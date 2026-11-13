@@ -76,6 +76,7 @@ class EventRole(NameMixin, RecordMixin, db.Model):
     __tablename__ = "event_roles"
     __table_args__ = (
         db.UniqueConstraint("organization_id", "id", name="uq_roles_organization_id"),
+        db.Index("uq_roles_event_identity", "organization_id", "event_id", "id", unique=True),
         db.ForeignKeyConstraint(["organization_id", "event_id"],
                                 ["events.organization_id", "events.id"],
                                 name="fk_roles_scoped_event", ondelete="RESTRICT", onupdate="RESTRICT"),
