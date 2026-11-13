@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { OrganizationNavigation } from "./RosterManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
 import { Field, FormError, PageHeading } from "../components/UI.jsx";
@@ -41,10 +42,11 @@ export function Workspace() {
       {state?.notice && <p role="status" className="notice success">{state.notice}</p>}
       <PageHeading title={organization?.name} eyebrow="ORGANIZATION WORKSPACE"
         actions={membership?.role === "coordinator" && <Link className="button" to={`${organizationPath(organizationId)}/edit`}>Edit organization</Link>} />
+      {membership?.role === "coordinator" && <OrganizationNavigation organizationId={organizationId} />}
       <section className="panel"><h2>Organization details</h2>
         <p>Role: <strong>{membership?.role}</strong></p>
         <dl>{definitions.filter(([key]) => key !== "name").map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization?.[key] || "Not provided"}</dd></div>)}</dl>
-        <p>Event, volunteer, and scheduling workflows are not available in this workspace yet.</p>
+        <p>Event and scheduling workflows are not available in this workspace yet.</p>
         <Link className="button" to="/organizations">Switch organization</Link>
       </section>
     </ResourceState>

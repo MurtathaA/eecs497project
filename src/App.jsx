@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
+import { RosterLayout, RosterDirectory, RosterDetail, RosterEditor } from "./pages/RosterManagement.jsx";
 import { message } from "./api/resources.jsx";
 import { Organizations, Workspace, OrganizationCreate, OrganizationEdit } from "./pages/OrganizationManagement.jsx";
 import { Field, FormError, PageHeading, RouteFocus } from "./components/UI.jsx";
@@ -52,7 +53,15 @@ function Layout() {
 }
 export default function App() {
   return <AuthProvider><div className="entry-layout"><main id="main-content" className="entry-main" tabIndex={-1}>
-    <Routes><Route path="/login" element={<Login />} /><Route element={<ProtectedRoute />}><Route element={<Layout />}><Route path="/organizations" element={<Organizations />} /><Route path="/organizations/new" element={<OrganizationCreate />} /><Route path="/organizations/:organizationId/edit" element={<OrganizationEdit />} /><Route path="/organizations/:organizationId" element={<Workspace />} /></Route></Route><Route path="*" element={<Navigate to="/organizations" replace />} /></Routes>
+    <Routes><Route path="/login" element={<Login />} /><Route element={<ProtectedRoute />}><Route element={<Layout />}><Route path="/organizations" element={<Organizations />} /><Route path="/organizations/new" element={<OrganizationCreate />} /><Route path="/organizations/:organizationId/edit" element={<OrganizationEdit />} /><Route path="/organizations/:organizationId" element={<Workspace />} />
+      <Route path="/organizations/:organizationId" element={<RosterLayout />}>
+        {["contacts", "volunteers"].map((kind) => <Route key={kind} path={kind}>
+          <Route index element={<RosterDirectory key={kind} kind={kind} />} />
+          <Route path="new" element={<RosterEditor key={kind} kind={kind} />} />
+          <Route path=":recordId" element={<RosterDetail key={kind} kind={kind} />} />
+          <Route path=":recordId/edit" element={<RosterEditor key={kind} kind={kind} editing />} />
+        </Route>)}
+      </Route></Route></Route><Route path="*" element={<Navigate to="/organizations" replace />} /></Routes>
     {import.meta.env.DEV && <p className="demo-entry"><a href="#/demo">Open local development demo</a> · Fictional browser data, separate from your account.</p>}
   </main></div><RouteFocus /></AuthProvider>;
 }

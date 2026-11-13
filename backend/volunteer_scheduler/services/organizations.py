@@ -4,7 +4,8 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import Event, Organization, OrganizationMembership
-from ..models.common import normalized_email, timezone_name
+from ..models.common import timezone_name
+from .validation import text_field
 from ..security import APIError
 
 FIELD_LIMITS = {"name": 200, "description": 5000, "email": 320, "phone": 40, "location": 300, "timezone": 100}
@@ -22,29 +23,11 @@ def validate_organization(payload, *, updating=False):
             if not updating and key in REQUIRED:
                 errors[key] = "This field is required."
             continue
-        value = payload[key]
-        if value is None and key not in REQUIRED:
-            values[key] = None
-            continue
-        if not isinstance(value, str):
-            errors[key] = "Expected text." if value is not None else "This field cannot be null."
-            continue
-        value = value.strip()
-        if key in REQUIRED and not value:
-            errors[key] = "This field is required."
-        elif len(value) > limit:
-            errors[key] = f"Use at most {limit} characters."
-        else:
-            try:
-                if key == "timezone":
-                    value = timezone_name(value)
-                if key == "email" and value:
-                    value = normalized_email(value)
-                if key == "phone" and value and (not any(c.isdigit() for c in value) or any(c not in '+0123456789 ().-xX' for c in value)):
-                    raise ValueError("Use a phone number with digits and standard punctuation.")
-                values[key] = value if value or key in REQUIRED else None
-            except ValueError as error:
-                errors[key] = str(error)
+        try:
+            value = text_field(key, payload[key], limit, required=key in REQUIRED)
+            values[key] = timezone_name(value) if key == "timezone" else value
+        except ValueError as error:
+            errors[key] = str(error)
     if updating:
         revision = payload.get("revision")
         if type(revision) is not int or revision < 1 or revision > 2147483646:

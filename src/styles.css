@@ -1678,3 +1678,6 @@ dialog .actions {
 .organization-form fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
 .organization-form .field { margin-bottom: 1rem; }
 .organization-form [aria-invalid="true"] { border-color: #a12c2c; }
+
+.roster-nav { margin: 1rem 0; flex-wrap: wrap; }
+.draft-preview { white-space: pre-wrap; overflow-wrap: anywhere; }

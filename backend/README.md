@@ -411,7 +411,7 @@ Use `services.authorization`:
   profiles in their own organization, and requires an explicit matching ProfileAccess
   grant for volunteers. A grant to one household member does not grant another.
   Volunteer status affects scheduling, not whether an explicitly authorized profile
-  may be managed. This helper returns the model for a future service; no profile API exists yet.
+  may be managed. This helper remains reserved for future volunteer self-service; the current roster API independently requires coordinator permission.
 
 Place route decorators below Flask's routing decorator. The default policy is:
 **401** without valid authentication; **403** for insufficient role inside a known
@@ -451,11 +451,11 @@ discovery uses `/#/organizations` and each workspace shows real membership detai
 The coordinator prototype is isolated at `/#/demo` on the development server only.
 
 Deferred: public registration, invitation delivery, password-recovery emails,
-email verification, MFA, membership/profile grant administration APIs, organization deletion, event/volunteer CRUD,
+email verification, MFA, membership/profile grant administration APIs, organization deletion, event CRUD,
 and database-backed scheduling/browser-data import. There is no security audit trail yet; production deployment still needs operational
 monitoring. Login rate limiting is now implemented as described below.
 Live PostgreSQL remains untested. The next milestone should add
-volunteer/contact services using these guards, with explicit grant-management
+event/role services using these guards, with explicit grant-management
 policy and authorization tests, while keeping browser migration a separate task.
 
 The CSRF and cookie defaults follow the maintained
@@ -617,7 +617,138 @@ the existing local demo scheduling tests still run. No developer credentials or
 existing databases are used.
 
 Remaining scope: no deletion/archival policy, membership administration, registration,
-event/volunteer CRUD, scheduling service, or browser-data import. Production Redis
+event CRUD, scheduling service, or browser-data import. Production Redis
 requirements still apply. Live PostgreSQL/Redis remain unverified. The next milestone
-can extend this service/validation/conditional-update pattern to volunteer/contact
+can extend this service/validation/conditional-update pattern to event/role
 management with explicit permission and retention policies.
+
+## Coordinator contact and volunteer management
+
+The authenticated workspace now has **Organization overview**, **Volunteers**, and
+**Contact accounts** navigation. Every roster endpoint is coordinator-only, including
+GET/list operations. Active volunteer memberships and ProfileAccess grants do not
+permit roster access. An authenticated non-coordinator in an accessible organization
+receives 403; an unrelated/inactive-membership scope receives the same 404 as a
+missing resource. Missing authentication returns 401 (unsafe requests first require
+CSRF). No volunteer self-service endpoint, invitation, login identity, or access
+grant is created by these operations. Contact emails/names never imply access.
+
+For each collection below, GET lists, POST creates, GET `/<id>` retrieves, and PATCH
+`/<id>` conditionally edits. There is no DELETE endpoint:
+
+```text
+/api/organizations/<organization_id>/contacts
+/api/organizations/<organization_id>/volunteers
+```
+
+POST and PATCH require the existing cookie session and `X-CSRFToken`. POST additionally
+requires a UUID `Idempotency-Key` header. The React form generates one key per creation
+request and retains it for uncertain network retries. Same organization + collection
++ key + normalized original payload replays the saved record with 200; first creation
+returns 201 and a Location header. Both return `{contact: {...}}` or `{volunteer: {...}}`.
+Different values with an already-used key return 409 `idempotency_conflict`. Keys have
+no automatic expiry: they remain attached to the record. A replay after an edit
+returns the current record without reverting it. Different keys may create similar
+records; there is no matching-email/name merge. Internal keys/fingerprints are never
+serialized. Unique database indexes also protect concurrent duplicate submissions.
+
+Example contact POST body:
+
+```json
+{"name":"Household Contact","email":"household@example.org","phone":"+1 555-0100"}
+```
+
+Example volunteer POST body:
+
+```json
+{"name":"Individual Volunteer","email":null,"phone":null,"status":"active","contact_account_id":"CONTACT_ID"}
+```
+
+Contact representations contain `id`, `organization_id`, `name`, `email`, `phone`,
+and `revision`. Volunteer representations additionally contain `status` and nullable
+`contact_account_id`. The required name is trimmed, nonblank, and at most 200 characters;
+optional email (320) and phone (40) use the same shared validation as organizations.
+Blank optional text normalizes to null. Status is exactly `active` or `inactive`.
+Creating without a status defaults to active; contacts are optional. Profile/contact
+references must belong to the route's organization, with both service validation
+and the existing composite foreign key. Cross-scope contact references receive a
+field-level validation error without exposing the foreign contact's details.
+
+Unknown body fields, IDs, organization ownership, timestamps, revisions on creation,
+and permission/access fields are rejected with structured 422 `validation_error` and
+`fields`. Missing PATCH fields remain unchanged; explicit null clears optional text
+or the contact association. Required names/statuses cannot be null.
+
+PATCH must supply the current positive integer revision:
+
+```json
+{"revision":1,"status":"inactive","contact_account_id":null}
+```
+
+Each successful edit uses an atomic UPDATE matching ID, organization ID, and revision,
+then increments the revision. Stale updates return 409 `stale_revision`; no values are
+overwritten. Both models also enable ORM version checking. Raw SQL/bulk writers must
+follow this same revision protocol. Contact edits never rewrite associated profiles.
+Reassociation, removal, deactivation, and reactivation preserve profile IDs and explicit
+grants; no scheduling assignments are introduced or removed. Future scheduling lifecycle
+rules remain a separate milestone.
+
+### Bounded directories and association navigation
+
+List responses are `{contacts: [...], page: {...}}` or `{volunteers: [...], page: {...}}`.
+The page contains `limit`, `offset`, `total`, and `has_more`. Default limit is 50, maximum
+100; offset is bounded to 0–1000000. Both directories accept literal name search `q`
+(maximum 200 characters), with case-insensitive matching subject to the database's
+case folding (SQLite is primarily ASCII). Percent/underscore are literal search text,
+not wildcard instructions. Results sort by lowercase name then stable ID.
+Volunteers support `status=all|active|inactive` and organization-scoped
+`contact_account_id=...` filtering. A foreign contact filter returns concealed 404.
+
+The UI uses server-side search/filtering and next/previous controls, never an unbounded
+roster download. The contact selector has bounded paging/name search and an explicit
+“No contact account” option. Contact detail pages fetch associated volunteers through
+the same paginated volunteer endpoint and link to individual profiles. Profiles link
+back to their contact. Personal contact fields are not silently populated from a
+household record, and a household is not treated as a schedulable person.
+
+Forms show field errors and loading/submission feedback, prevent double submission,
+and retain input on errors. Stale edits block saving until a latest-version reload;
+the old draft remains available for comparison. If an uncertain create retry uses
+changed values, the idempotency conflict asks the coordinator to inspect the directory
+before explicitly starting a new creation request. No automatic mutation retries occur.
+
+### Migration, testing, and scope
+
+Apply `0004_roster.py` with the existing command, after backing up deployment data:
+
+```sh
+source .venv/bin/activate
+python -m flask --app backend/volunteer_scheduler db upgrade
+python -m pytest backend/tests
+npm test
+npm run test:e2e
+npm run build
+git diff --check
+```
+
+The migration adds positive revisions defaulting to 1 plus nullable internal creation
+key/fingerprint fields and scoped unique indexes to both roster tables. ADD COLUMN
+preserves populated SQLite parents, contact/profile links, and existing ProfileAccess
+records with foreign keys enabled. Existing records require no creation key. Downgrade
+refuses populated rosters. Fresh upgrade, populated upgrade, schema drift, permission,
+idempotency, and simultaneous conditional-write cases are tested on isolated databases.
+
+The browser backend uses temporary data and random passwords. Its login quota is raised
+to 100/minute for parallel regression tests, with authentication, CSRF, and rate limiting
+still enabled; development/production defaults are unchanged. Tests cover real household
+creation with two individuals, editing, contact removal, filtering, deactivation/reload,
+cross-organization rejection, and stale-edit recovery, alongside the existing demo suite.
+
+The localStorage demo, its scheduling algorithm, and stored browser records are unchanged.
+Compared with that prototype, the database profile allows a missing contact and currently
+has no availability, qualification tags, preferred roles, scheduling groups/history, or
+assignment fields. Those features remain deferred. No permanent deletion, event CRUD,
+scheduling persistence, public registration, household login, or self-service delegation
+is implemented. Live PostgreSQL/Redis remain unverified. Next: define and implement the
+organization-scoped event/role workflow and its timezone/concurrency policies, keeping
+scheduling and volunteer self-service as explicit later milestones.

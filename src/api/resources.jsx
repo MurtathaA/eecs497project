@@ -21,7 +21,7 @@ export function useResource(path) {
   return { ...(result.path === path ? result : {}), retry: () => { setResult({}); setAttempt((value) => value + 1); } };
 }
 export function ResourceState({ resource, children }) {
-  if (resource.error) return <div role="alert" className="notice error">{message(resource.error)} <button onClick={resource.retry}>Try again</button></div>;
+  if (resource.error) return <div role="alert" className="notice error">{message(resource.error)} <button type="button" onClick={resource.retry}>Try again</button></div>;
   if (!resource.data) return <p role="status">Loading workspace…</p>;
   return children;
 }

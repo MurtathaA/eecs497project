@@ -137,7 +137,7 @@ Review the scheduling and exception-handling experience before authorizing furth
 
 Sign in at `/#/login`; active database memberships appear at `/#/organizations`.
 Entering `/#/organizations/<id>` fetches real organization and membership details.
-Event/volunteer CRUD and scheduling are not implemented in this workspace.
+Event management and scheduling are not implemented in this workspace; coordinator contact and volunteer management is available.
 Session restore uses Flask cookies and `/api/auth/me`, never a local login flag.
 Expired/revoked sessions return to login; service outages show a retry state.
 Successful logout revokes the server session. Failed logout keeps the authenticated
@@ -167,3 +167,25 @@ for comparison. Timezone changes are blocked once any events exist.
 Organization forms and discovery use Flask records only. The development-only
 `/#/demo` retains all existing localStorage and scheduling functionality, with no
 browser-data migration. See [backend API and concurrency details](backend/README.md).
+
+## Database-backed roster
+
+Active coordinators can now open **Volunteers** and **Contact accounts** from an
+authenticated organization workspace. Directories use server-side name search and
+bounded pagination; volunteers also support active/inactive filtering. Create/edit
+forms save real database records, including optional volunteer-to-contact associations.
+A contact can represent a household with multiple individuals; it is never a login
+identity and sharing it does not grant profile access.
+
+Contact details link to their individual volunteers, and profiles link back to the
+contact. Coordinators can reassociate/remove contacts and deactivate/reactivate people
+without deleting them. Revisions protect edits from overwrites; conflict reloads retain
+the previous draft. Create requests retain an idempotency key so uncertain retries do
+not create duplicates. Ordinary volunteer users cannot enter these private roster
+screens or retrieve roster JSON, even with a ProfileAccess grant.
+
+Apply the new migration with `python -m flask --app backend/volunteer_scheduler db upgrade`
+before starting Flask/Vite. Existing setup, CLI provisioning, and tests remain documented
+in [backend/README.md](backend/README.md). No browser-data migration occurs. The development
+`/#/demo` retains availability, qualification, and scheduling features independently;
+those are not yet part of the database roster.

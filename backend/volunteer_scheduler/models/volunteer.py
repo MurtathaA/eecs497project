@@ -9,7 +9,14 @@ class ContactAccount(NameMixin, RecordMixin, db.Model):
     __table_args__ = (
         db.UniqueConstraint("organization_id", "id", name="uq_contacts_organization_id"),
         db.CheckConstraint("length(trim(name)) > 0", name="ck_contacts_name"),
+        db.CheckConstraint("revision > 0", name="ck_contacts_revision"),
+        db.Index("uq_contacts_creation_key", "organization_id", "creation_key", unique=True),
     )
+
+    revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    creation_key = db.Column(db.String(36), nullable=True)
+    creation_fingerprint = db.Column(db.String(64), nullable=True)
+    __mapper_args__ = {"version_id_col": revision}
 
     organization_id = db.Column(db.String(36), db.ForeignKey("organizations.id", ondelete="RESTRICT", onupdate="RESTRICT"), nullable=False, index=True)
     email = db.Column(db.String(320))
@@ -26,9 +33,16 @@ class VolunteerProfile(NameMixin, RecordMixin, db.Model):
                                 ["contact_accounts.organization_id", "contact_accounts.id"],
                                 name="fk_profiles_scoped_contact", ondelete="RESTRICT", onupdate="RESTRICT"),
         db.CheckConstraint("length(trim(name)) > 0", name="ck_profiles_name"),
+        db.CheckConstraint("revision > 0", name="ck_profiles_revision"),
+        db.Index("uq_profiles_creation_key", "organization_id", "creation_key", unique=True),
         db.CheckConstraint("status IN ('active', 'inactive')", name="ck_profiles_status"),
         db.Index("ix_profiles_organization_contact", "organization_id", "contact_account_id"),
     )
+
+    revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    creation_key = db.Column(db.String(36), nullable=True)
+    creation_fingerprint = db.Column(db.String(64), nullable=True)
+    __mapper_args__ = {"version_id_col": revision}
 
     organization_id = db.Column(db.String(36), db.ForeignKey("organizations.id", ondelete="RESTRICT", onupdate="RESTRICT"), nullable=False)
     contact_account_id = db.Column(db.String(36), nullable=True)
