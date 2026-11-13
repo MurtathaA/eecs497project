@@ -1,4 +1,4 @@
-"""Scheduling persistence/validation foundation. No generation or publication operation."""
+"""Shared scheduling snapshots, assignment validation, and proposal persistence."""
 import hashlib
 import json
 from collections import Counter, defaultdict
@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from ..extensions import db
 from ..models import (Organization, User, OrganizationMembership, VolunteerProfile, Event, EventRole, AvailabilityDay,
     AvailabilityInterval, Qualification, VolunteerQualification, RoleQualification, SchedulingGroup, SchedulingGroupMember,
-    ScheduleDraft, ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride)
+    EventExclusion, ScheduleDraft, ScheduleDraftEvent, ProposedAssignment, PublishedAssignment, GroupSeparationOverride)
 from ..security import APIError
 from .readiness import availability_days
 from .evaluation import availability_for, qualifications_for
@@ -23,6 +23,7 @@ def coordinator_actor(org, actor):
 def input_snapshot(org):
     # Include actual child inputs as well as revisions, so raw child edits are detectable.
     fields = {
+        EventExclusion: ("id", "event_id", "other_event_id"),
         VolunteerProfile: ("id", "revision", "status"), Event: ("id", "revision", "date", "start_time", "end_time", "status", "priority"),
         EventRole: ("id", "event_id", "name", "required_count", "eligibility_description", "eligibility_reviewed"),
         AvailabilityDay: ("id", "volunteer_id", "weekday", "date"), AvailabilityInterval: ("id", "day_id", "start_time", "end_time"),
@@ -124,6 +125,7 @@ def validate_assignments(org, assignments, event_ids, *, include_published=True,
         if role_id in roles and count > roles[role_id].required_count: issue("capacity", "Required role capacity exceeded.", event_id=event_id, role_id=role_id)
     for (event_id, volunteer_id), count in people.items():
         if count > 1: issue("duplicate_position", "One volunteer may fill only one position in an event.", event_id=event_id, volunteer_id=volunteer_id)
+    exclusions = {frozenset((row.event_id,row.other_event_id)) for row in db.session.scalars(db.select(EventExclusion).where(EventExclusion.organization_id == org))}
     commitments = defaultdict(list)
     for item in all_rows:
         commitments[item["volunteer_id"]].append(item)
@@ -131,6 +133,8 @@ def validate_assignments(org, assignments, event_ids, *, include_published=True,
         for index, left in enumerate(rows):
             for right in rows[index + 1:]:
                 if left["event_id"] == right["event_id"]: continue
+                if frozenset((left["event_id"],right["event_id"])) in exclusions:
+                    issue("event_exclusion", "Volunteer cannot serve both explicitly excluded events.", volunteer_id=left["volunteer_id"], event_id=left["event_id"])
                 first, second = events.get(left["event_id"]), events.get(right["event_id"])
                 if first and second and first.date == second.date and first.start_time < second.end_time and second.start_time < first.end_time:
                     issue("overlap", "Volunteer has overlapping event commitments.", volunteer_id=left["volunteer_id"], event_id=left["event_id"], other_event_id=right["event_id"])
@@ -145,7 +149,7 @@ def validate_assignments(org, assignments, event_ids, *, include_published=True,
     return issues
 
 
-def save_proposal(org, identity, expected_revision, assignments, actor_id):
+def save_proposal(org, identity, expected_revision, assignments, actor_id, *, commit=True):
     """Internal persistence for explicit validated proposals, not generation or publication."""
     if type(expected_revision) is not int or not 1 <= expected_revision <= 2147483646:
         raise APIError(422, "validation_error", "Provide the current draft revision.")
@@ -169,7 +173,8 @@ def save_proposal(org, identity, expected_revision, assignments, actor_id):
         db.session.flush()
         for event_id, role_id, volunteer_id in keys:
             if (event_id, role_id, volunteer_id) not in old: db.session.add(ProposedAssignment(organization_id=org, draft_id=identity, event_id=event_id, role_id=role_id, volunteer_id=volunteer_id))
-        db.session.commit(); return db.session.get(ScheduleDraft, identity)
+        if commit: db.session.commit()
+        return db.session.get(ScheduleDraft, identity)
     except Exception:
         db.session.rollback(); raise
 
@@ -181,7 +186,7 @@ def foundation_status(org):
     events = sorted({row.event_id for row in published})
     decisions = db.session.scalars(db.select(GroupSeparationOverride).where(GroupSeparationOverride.organization_id == org, GroupSeparationOverride.stage == "published", GroupSeparationOverride.revoked_at.is_(None))).all()
     published_issues = validate_assignments(org, [{key: getattr(row, key) for key in ("event_id", "role_id", "volunteer_id")} for row in published], events, include_published=False, overrides=decisions) if published else []
-    return {"generation_available": False, "publication_available": False, "timezone": snapshot["timezone"],
+    return {"generation_available": True, "publication_available": True, "timezone": snapshot["timezone"],
         "active_volunteer_count": sum(row[2] == "active" for row in snapshot["volunteer_profiles"]),
         "open_event_count": sum(row[5] == "open" for row in snapshot["events"]),
         "qualification_count": len(snapshot["qualifications"]),

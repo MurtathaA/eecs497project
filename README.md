@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, and scheduling-group management. Proposed and published assignment persistence is ready for engine integration; generation and publication are deferred. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
+Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, and scheduling-group management. Automated generation, persistent manual review, group exceptions, and transactional publication are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
 
 ## Run locally
 
@@ -263,3 +263,26 @@ changing membership back does not reactivate them. Incompatible published lifecy
 changes are blocked, while changed eligibility inputs leave published rows in place and flag
 review. See [backend contracts and invariants](backend/README.md#scheduling-foundation) for
 transactional rules and integration boundaries.
+
+## Automated scheduling and publication
+
+The authenticated **Scheduling** page now supports a complete database workflow: select
+future Open events, generate a deterministic proposal, inspect vacancies and volunteer
+summaries, review candidate explanations, add/remove/replace people, explicitly approve
+permitted group separations, and publish. Refresh preserves saved drafts and current
+published assignments. Generate a new run to revise selected events; publication preserves
+unrelated assignments and group approvals. Generation never changes the published schedule.
+
+Apply migration **0008_workflow** with `python -m flask --app backend/volunteer_scheduler db upgrade`.
+It adds scoped explicit event exclusions without resetting existing data. Configure pairs
+in Scheduling when the same person must not serve both events. Only group separations can
+be overridden; availability, qualifications, capacity, overlaps and exclusions remain hard
+constraints. Greedy ordering prioritizes events, valid previous placements and current workload,
+with stable IDs for ties. It may leave feasible positions unfilled and does not prove optimality.
+
+Approval and publication run in one server transaction with organization locking, revision
+checks and stale-input rejection. Published warnings expose changed inputs without silently
+removing assignments. Group membership edits revoke old separation approvals permanently.
+The complete [API, strategy, lifecycle and walkthrough](backend/README.md#complete-scheduling-workflow-0008)
+supersede the earlier foundation's deferred generation/publication boundary. The local demo
+and all existing browser records remain separate. No signup, notifications or solver is added.

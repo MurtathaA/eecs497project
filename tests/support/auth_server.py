@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.flush()
         db.session.add(OrganizationMembership(user_id=user.id, organization_id='browser-org', role='coordinator'))
         db.session.add(Organization(id='race-org', name='Concurrent Organization', timezone='UTC'))
-        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer']:
+        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer', 'workflow']:
             extra = User(id=user_id, email=f'{user_id}@example.invalid', display_name=user_id)
             extra.set_password(password)
             db.session.add(extra)
@@ -46,5 +46,29 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         for user_id in ['roster', 'roster-peer']:
             db.session.add(OrganizationMembership(user_id=user_id, organization_id='roster-org', role='coordinator'))
         db.session.add(OrganizationMembership(user_id='browser-volunteer' , organization_id='browser-org', role='volunteer'))
+        db.session.add(Organization(id='workflow-org',name='Scheduling Organization',timezone='UTC'))
+        db.session.flush()
+        db.session.add(OrganizationMembership(user_id='workflow',organization_id='workflow-org',role='coordinator'))
+        from volunteer_scheduler.models import VolunteerProfile, AvailabilityDay, AvailabilityInterval, Event, EventRole, SchedulingGroup, SchedulingGroupMember, Qualification, RoleQualification
+        from datetime import date, time
+        for i in range(1,4):
+            db.session.add(VolunteerProfile(id=f'workflow-v{i}',organization_id='workflow-org',name=f'Workflow Person {i}'))
+        db.session.flush()
+        for i in range(1,4):
+            for day in range(7):
+                row=AvailabilityDay(organization_id='workflow-org',volunteer_id=f'workflow-v{i}',weekday=day)
+                db.session.add(row);db.session.flush()
+                db.session.add(AvailabilityInterval(organization_id='workflow-org',day_id=row.id,start_time=time(8),end_time=time(18)))
+        for i in range(1,3):
+            db.session.add(Event(id=f'workflow-e{i}',organization_id='workflow-org',name=f'Workflow Dinner {i}',date=date(2035,7,15+i),start_time=time(9),end_time=time(12),status='open',location='Hall'))
+        db.session.add(SchedulingGroup(id='workflow-g',organization_id='workflow-org',name='Together'))
+        db.session.add(Qualification(id='workflow-q',organization_id='workflow-org',name='Clinical',normalized_name='clinical'))
+        db.session.flush()
+        for i in range(1,3):
+            db.session.add(EventRole(id=f'workflow-r{i}',organization_id='workflow-org',event_id=f'workflow-e{i}',name='Serving',required_count=2))
+            db.session.add(SchedulingGroupMember(organization_id='workflow-org',group_id='workflow-g',volunteer_id=f'workflow-v{i}'))
+        db.session.add(EventRole(id='workflow-clinical',organization_id='workflow-org',event_id='workflow-e1',name='Clinical',required_count=1))
+        db.session.flush()
+        db.session.add(RoleQualification(organization_id='workflow-org',role_id='workflow-clinical',qualification_id='workflow-q'))
         db.session.commit()
     app.run(host='127.0.0.1', port=5058, debug=False, use_reloader=False)

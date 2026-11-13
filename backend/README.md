@@ -13,7 +13,7 @@ prototype remains independent and uses localStorage; only that demo can run with
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
 - `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
-- `models/`: eight core entities, revocable login sessions, five readiness tables, seven scheduling tables, and shared validation conventions (21 tables total).
+- `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, and shared validation conventions (22 tables total).
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
@@ -1132,6 +1132,9 @@ now extend this foundation below.
 
 ## Scheduling foundation
 
+This section describes milestone 0007. The complete workflow and updated API capabilities
+are documented under [0008](#complete-scheduling-workflow-0008).
+
 Apply migration `0007_scheduling` with `python -m flask --app backend/volunteer_scheduler db upgrade`
 before starting Flask/Vite. It adds seven tables, plus a unique role `(organization_id,
 event_id, id)` index before installing dependent foreign keys. Existing availability,
@@ -1270,3 +1273,119 @@ and publication **together**, with transaction/concurrency tests for stale input
 subset retention, publication failure rollback, and simultaneous input/decision writers.
 Volunteer self-service, signup/waitlists, notifications, reporting, advanced group types,
 qualification expiration/verification, and elaborate schedule history remain deferred.
+
+## Complete scheduling workflow (0008)
+
+The authenticated **Scheduling** screen now implements generation, review, manual changes,
+group exception approval and transactional publication. This supersedes the workflow
+boundaries in the foundation milestone above. Existing data and the development prototype
+remain independent. Apply migration `0008_workflow` with:
+
+```sh
+source .venv/bin/activate
+python -m flask --app backend/volunteer_scheduler db upgrade
+```
+
+0008 adds `event_exclusions` (22 domain/session tables total): two scoped event foreign keys,
+canonical pair ordering, and uniqueness. Fresh and populated upgrades preserve drafts and
+published rows; downgrade refuses populated scheduling data before dropping tables.
+
+### Scheduling strategy and constraints
+
+`services/engine.py` is deterministic greedy business logic; `services/workflow.py` supplies
+real database inputs and the shared validator. Events sort by High/Medium/Low, local date,
+start time, then ID. Required-together groups form atomic units. Existing placements get
+preference, followed by average existing workload and stable volunteer IDs. Within a unit,
+people with fewer eligible roles go first; roles prefer a valid previous placement, then ID.
+Failed units are discarded as a whole. Capacity can remain unfilled. This does not search
+all permutations or prove optimality: a flexible singleton can consume a role that a later
+person needs, even when another allocation could fill both. Shared JavaScript/Python fixtures
+exercise this limitation and priority/group behavior. Workload uses current assignments only;
+there are no invented preference or historical fairness credits. Role preferences remain
+unrepresented and unused. Prototype explicit event exclusions now have persistent support.
+
+Every assignment must satisfy availability in one complete interval, all stable qualification
+IDs, conservative descriptive eligibility review, lifecycle, role capacity, one position per
+person/event, time overlaps, and explicit event exclusions. An exclusion prevents a person
+from serving both events even at different times; different volunteers may serve them.
+Required-together separation is the only overridable rule. No other hard constraint can be
+approved away. Only Open events with roles whose organization-local end time is still in
+the future appear in generation; ongoing events may be included until they finish.
+
+### API contracts
+
+All routes below use `/api/organizations/<org>/scheduling`, active coordinator authorization,
+private session access, CSRF/Origin checks for writes, and existing scoped 403/404 behavior.
+
+| Method/path | Contract |
+| --- | --- |
+| GET `/events` | Eligible persisted events with role capacities |
+| POST `/drafts` | `{event_ids:[...]}`, UUID `Idempotency-Key`; returns `{draft}` |
+| GET `/drafts/<id>` | Saved proposal, selected events/roles, people, issues, approved exceptions, revision/status/audit metadata |
+| PATCH `/drafts/<id>` | `{revision,assignments:[{event_id,role_id,volunteer_id}],acknowledge_groups?:true,reason?:string}` |
+| GET `/drafts/<id>/candidates?event_id=...&role_id=...&replace_id=...` | Scoped people and structured blocking/overridable explanations; optional replaced proposal ID |
+| POST `/drafts/<id>/publish` | `{revision,approve:true}`; explicit approval required, returns published run |
+| GET `/published` | Current placements, source draft/publication timestamps, role coverage inputs, people and applicable published decisions |
+| GET `/exclusions` | Current `{revision,pairs:[[event_id,other_id]]}` |
+| PATCH `/exclusions` | Same shape; atomically replaces up to 500 scoped distinct pairs using organization revision |
+
+The original GET root returns readiness counts, published validation warnings and latest
+50 active draft links; capability flags are now true. Draft selections accept 1–500 distinct
+eligible events. Generation stores one run per organization/actor/UUID request identity and
+normalized request payload. A retry returns that run; a changed request under the same key
+is rejected. Existing drafts are preserved by default. Explicit regeneration additionally
+sends `replace_draft_id`, its `revision`, and `confirm_discard:true`; it archives the prior
+run as superseded and creates a new proposal in one transaction. Old decisions stay recorded.
+
+PATCH replaces the explicit proposal atomically and increments its revision. Remove by
+omitting a placement, replace by changing its volunteer, or add a new placement. Invalid
+changes leave proposals, decisions and revision untouched. New group separations return
+`group_acknowledgment_required` with exact event/group issues. The UI then requires an
+exception reason and a separate confirmation checkbox before retrying. Decisions bind the
+actual member/present sets and coordinator. Changed placements revoke obsolete approvals;
+returning to an old placement cannot revive a revoked row. Draft refresh restores saved
+manual changes. Stale edit/input failures require reload or explicit regeneration.
+
+### Publication, concurrency and lifecycle
+
+Generation, edits, exclusions and publication acquire the shared organization writer lock
+before reading inputs. PostgreSQL uses a parent UPDATE and FOR UPDATE row lock; cooperative
+input writers take the same lock. SQLite uses the parent write lock. Live PostgreSQL concurrency
+is not verified; DDL compilation is covered. Snapshot reads refresh cached ORM objects.
+The conservative whole-organization fingerprint detects input changes, including other
+publications and exclusions, even outside the selection. There is no hidden rebase.
+
+Publication checks active coordinator identity, current draft revision, fresh inputs, current
+event eligibility, every assignment, retained outside commitments and exact group decisions.
+It revokes obsolete published approvals only for selected events, replaces only those current
+placements, copies approved decisions to published records, and records reviewer/time/status.
+All writes commit together; failure rolls back deletion, insertion, decisions and draft state.
+Unrelated assignments and approvals are retained. Competing publications serialize; the
+second stale draft fails. Repeating a successful publication with its original revision and
+explicit approval returns the already-published run without repeating effects. Draft proposals
+and both old/new decisions retain approval history; no broad reporting system is added.
+
+Changing availability/qualifications/event times/groups leaves published rows present and
+shows meaningful validation warnings. Group changes permanently revoke affected decisions.
+Existing guards block volunteer deactivation, event closure/cancellation, or capacity shrink
+incompatible with published occupancy; referenced roles cannot be deleted. There is no
+implicit reassignment or unpublication. Review a new run and republish the selected events.
+
+### Coordinator walkthrough and verification
+
+Provision a coordinator, organization, active volunteers and Open future events. Confirm
+availability and qualifications in existing profile screens; configure role requirements and
+groups. Open Scheduling, choose events and Generate proposed schedule. Inspect filled/unfilled
+roles, open candidate explanations, then add, remove or replace people. Explicitly confirm
+any permitted separation with a reason. Approve the proposal including vacancies and publish.
+Refresh to verify current published assignments. Select events for a new run, review and
+republish to revise that subset. Event/volunteer links and the volunteer summary support review.
+
+Run `python -m pytest backend/tests`, `npm test`, `npm run test:e2e`, `npm run build`, and
+`git diff --check`. Coverage includes shared policy fixtures, persisted manual changes,
+rollback injection, simultaneous publications, retries, stale inputs, scoped APIs/CSRF,
+populated migration and a real browser generate/adjust/approve/publish/subset-revision flow.
+The baseline uses repeated authoritative validation and is intended for modest coordinator
+rosters; large-scale optimization and live PostgreSQL/Redis verification remain future work.
+Recommended next: a limited volunteer-facing view of published commitments and operational
+PostgreSQL validation before expanding signup, notifications or reporting.

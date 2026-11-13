@@ -1,0 +1,4 @@
+[
+  {"name":"priority and atomic groups","people":[{"id":"a","tags":[]},{"id":"b","tags":[]}],"groups":[["a","b"]],"events":[{"id":"low","priority":"Low","roles":[{"id":"r-low","tags":[],"count":1}]},{"id":"high","priority":"High","roles":[{"id":"r-high","tags":[],"count":2}]}],"expected":[["high","r-high","a"],["high","r-high","b"]]},
+  {"name":"known greedy limitation despite feasible full coverage","people":[{"id":"a","tags":["Clinical"]},{"id":"b","tags":[]}],"groups":[],"events":[{"id":"event","priority":"High","roles":[{"id":"r1","tags":[],"count":1},{"id":"r2","tags":["Clinical"],"count":1}]}],"expected":[["event","r1","a"]]}
+]

@@ -280,7 +280,7 @@ def test_published_lifecycle_and_capacity_changes_rejected_atomically(auth_clien
     assert request(auth_client,'patch','volunteers/p1/availability',{'revision':1,'weekly':[]}).status_code==200
     status=auth_client.get(path('scheduling')).json
     assert status['published_assignment_count']==2 and status['published_needs_review']
-    assert status['generation_available'] is False and status['publication_available'] is False
+    assert status['generation_available'] is True and status['publication_available'] is True
 
 
 def test_concurrent_group_membership_and_revision_writers(auth_app):
@@ -345,6 +345,6 @@ def test_migration_populated_readiness_and_guarded_downgrade(tmp_path):
     result=runner.invoke(args=['db','downgrade','0006_readiness']);assert result.exit_code!=0
     with app.app_context():
         assert db.session.get(SchedulingGroup,'g').name=='Keep group'
-        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0007_scheduling'
+        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0008_workflow'
         assert db.session.execute(text('PRAGMA foreign_key_check')).all()==[]
         db.session.remove();db.engine.dispose()

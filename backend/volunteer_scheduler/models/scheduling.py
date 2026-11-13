@@ -129,3 +129,16 @@ db.Index("uq_active_draft_override", GroupSeparationOverride.organization_id, Gr
     sqlite_where=db.and_(GroupSeparationOverride.stage == "draft", GroupSeparationOverride.revoked_at.is_(None)), postgresql_where=db.and_(GroupSeparationOverride.stage == "draft", GroupSeparationOverride.revoked_at.is_(None)))
 db.Index("uq_active_published_override", GroupSeparationOverride.organization_id, GroupSeparationOverride.group_id, GroupSeparationOverride.event_id, unique=True,
     sqlite_where=db.and_(GroupSeparationOverride.stage == "published", GroupSeparationOverride.revoked_at.is_(None)), postgresql_where=db.and_(GroupSeparationOverride.stage == "published", GroupSeparationOverride.revoked_at.is_(None)))
+
+
+class EventExclusion(RecordMixin, db.Model):
+    __tablename__ = 'event_exclusions'
+    __table_args__ = (
+        db.ForeignKeyConstraint(['organization_id','event_id'], ['events.organization_id','events.id'], ondelete='RESTRICT', onupdate='RESTRICT'),
+        db.ForeignKeyConstraint(['organization_id','other_event_id'], ['events.organization_id','events.id'], ondelete='RESTRICT', onupdate='RESTRICT'),
+        db.UniqueConstraint('organization_id','event_id','other_event_id',name='uq_event_exclusion'),
+        db.CheckConstraint('event_id < other_event_id',name='ck_exclusion_order'),
+    )
+    organization_id = db.Column(db.String(36),nullable=False)
+    event_id = db.Column(db.String(36),nullable=False)
+    other_event_id = db.Column(db.String(36),nullable=False)
