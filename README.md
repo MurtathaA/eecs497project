@@ -322,3 +322,8 @@ rewrite; set its literal destination to the API's actual public hostname before 
 All four resources have free options in this Blueprint. Free PostgreSQL expires after 30 days;
 durable hosting requires an explicit paid database upgrade. No deployment, commit or push
 happens automatically. Local Vite/Flask workflows and the development-only demo are preserved.
+
+To create the first hosted coordinator, use the [local provisioning runbook](docs/first-render-coordinator.md).
+It requires explicit production-target confirmation and read-only migration verification,
+then uses the existing trusted CLI with hidden password input. No public provisioning route
+or paid Render shell is required.

@@ -171,70 +171,20 @@ append `sslmode=require` to the external URL if absent, preserving any existing 
 
 ## Initial coordinator without a paid Render shell
 
-Free web services have no shell/one-off jobs. Use the **existing trusted Flask CLI locally**
-from the exact reviewed checkout deployed to Render. Only the operator's machine connects
-to the database temporarily; never add an HTTP bootstrap/admin-password endpoint.
+Use the [first Render coordinator runbook](first-render-coordinator.md). It provides the
+exact temporary local environment, hidden external PostgreSQL URL entry with TLS, mandatory
+host/port/database confirmation before connection, read-only migration verification, and
+existing `auth create-user` / `auth grant-coordinator` commands with hidden password prompts.
+No live database is accessed until you explicitly run and confirm a provisioning command.
 
-1. On the PostgreSQL service, open **Networking / Access Control** and temporarily allow
-   **only your current public IP as /32** for external connections. Keep Key Value private.
-   Copy the **External Database URL** from its Connect/Info page, not the internal URL.
-   Ensure `sslmode=require` is present. Do not allow `0.0.0.0/0`.
-2. Use a clean, temporary **Bash** shell (the commands below use Bash's hidden `read`). Do
-   not put secrets in shell history, command arguments, a repository file, chat or logs:
+The local CLI needs neither Render's signing key nor its private Redis credentials. A free
+Render service has no shell or one-off jobs; trusted local provisioning needs only temporary
+external database access limited to the operator's IP. Remove that access afterward. No
+registration/admin endpoint is introduced, and no deployment or data reset is required.
 
-```bash
-bash
-source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-read -r -s -p 'External PostgreSQL URL with sslmode=require: ' SQLALCHEMY_DATABASE_URI
-printf '\n'
-export SQLALCHEMY_DATABASE_URI
-read -r -s -p 'Render SECRET_KEY: ' SECRET_KEY
-printf '\n'
-export SECRET_KEY
-read -r -s -p 'Render internal Key Value connection URL: ' RATELIMIT_STORAGE_URI
-printf '\n'
-export RATELIMIT_STORAGE_URI
-export APP_ENV=production
-export FLASK_DEBUG=0
-export TRUSTED_HOSTS=localhost
-unset PUBLIC_ORIGIN
-python -m flask --app backend/volunteer_scheduler db current
-python -m flask --app backend/volunteer_scheduler auth create-user --email coordinator@example.org --display-name 'Initial coordinator'
-```
-
-Use the actual intended account email/name. The CLI prompts for the password with hidden
-input and confirmation; no password is passed on the command line. CLI provisioning does
-not make HTTP login requests and does not contact Redis, so its private URL may remain
-unreachable from your laptop. Do not run Flask's development server with these credentials.
-If an existing intended identity already exists, use `auth set-password --email ...` explicitly
-instead of creating a duplicate user.
-
-3. If the hosted database has **no organization yet**, sign in at the Render frontend. The
-   existing **Create organization** flow atomically creates the organization and makes this
-   signed-in user its initial coordinator. This is the existing authenticated application
-   workflow, not public account registration.
-4. If an organization already exists, grant the existing active account its coordinator role
-   with the trusted CLI (use the real organization's ID):
-
-```bash
-python -m flask --app backend/volunteer_scheduler auth grant-coordinator --email coordinator@example.org --organization-id EXISTING_ORGANIZATION_ID
-```
-
-The CLI refuses an already-existing membership instead of silently converting its role;
-review such a case through your established administrative procedure. Volunteer accounts
-can similarly be created and given `auth grant-volunteer` memberships; a coordinator must
-then grant explicit profile access in the UI.
-
-5. Exit the temporary shell and remove your external database IP allowlist entry immediately.
-   No settings on the hosted app need changing for this operator workflow. Preserve the empty
-   allowlist in the Blueprint. For later **manual migrations**, use the same secure operator
-   environment and checkout, run `db current`, `db upgrade`, `db current`, then close access.
-   `db upgrade` uses the same advisory lock as startup; do not run multiple release versions.
-
-A paid web-service upgrade optionally enables a Render shell and pre-deploy hook, making
-operations easier. It is not selected or required by this Blueprint. If you adopt a paid
-pre-deploy hook later, remove the duplicate startup migration step intentionally.
+For later manual migrations, use a separately reviewed operator procedure and matching
+checkout. Account provisioning never upgrades/stamps a mismatched database automatically.
+A paid shell/pre-deploy hook remains optional and is not required by the free Blueprint.
 
 ## Post-deployment smoke checklist
 

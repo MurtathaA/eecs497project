@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from .extensions import db
 from .models import AuthSession, Organization, OrganizationMembership, User
 from .models.common import normalized_email, required_text, utc_now
+from .provisioning import guarded_provisioning
 
 
 @click.group("auth")
@@ -18,6 +19,7 @@ def auth_cli():
 @click.option("--email", prompt=True)
 @click.option("--display-name", prompt=True)
 @with_appcontext
+@guarded_provisioning
 def create_user(email, display_name):
     try:
         email = normalized_email(email)
@@ -46,6 +48,7 @@ def create_user(email, display_name):
 @auth_cli.command("set-password")
 @click.option("--email", required=True)
 @with_appcontext
+@guarded_provisioning
 def set_password(email):
     """Provision a legacy identity or rotate credentials as a trusted operator."""
     try:
@@ -68,6 +71,7 @@ def set_password(email):
 @click.option("--email", required=True)
 @click.option("--organization-id", required=True)
 @with_appcontext
+@guarded_provisioning
 def grant_coordinator(email, organization_id):
     grant_membership(email, organization_id, "coordinator")
     click.echo("Coordinator membership granted.")
@@ -77,6 +81,7 @@ def grant_coordinator(email, organization_id):
 @click.option("--email", required=True)
 @click.option("--organization-id", required=True)
 @with_appcontext
+@guarded_provisioning
 def grant_volunteer(email, organization_id):
     """Add an existing active account; profile access still requires coordinator review."""
     grant_membership(email, organization_id, "volunteer")

@@ -1542,3 +1542,14 @@ No frontend CORS or API-origin setting is required with the documented same-orig
 The Blueprint is a free evaluation deployment. PostgreSQL expires after 30 days; durable
 production storage needs an explicit paid upgrade. Render shell and pre-deploy hooks are paid
 features and are not used by the free configuration. No production credentials belong in Git.
+
+## First hosted coordinator provisioning
+
+Follow the [guarded Render coordinator runbook](../docs/first-render-coordinator.md) for
+actual local commands. Production `auth create-user`, `set-password`, `grant-coordinator`
+and `grant-volunteer` now require an interactive terminal and typed host/port/database
+confirmation before connecting. They verify exact Alembic heads read-only before writes;
+the URL must explicitly require PostgreSQL TLS. They do not migrate/reset production data.
+Passwords remain hidden prompts, and expected database errors are redacted. Local development
+CLI behavior remains unchanged. No real Render credential or hosted database is needed for
+the isolated provisioning tests. No user/account is provisioned automatically.
