@@ -11,7 +11,11 @@ class Organization(NameMixin, RecordMixin, db.Model):
     __table_args__ = (
         db.CheckConstraint("length(trim(name)) > 0", name="ck_organizations_name"),
         db.CheckConstraint("length(trim(timezone)) > 0", name="ck_organizations_timezone"),
+        db.CheckConstraint("revision > 0", name="ck_organizations_revision"),
     )
+
+    revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": revision}
 
     description = db.Column(db.Text)
     email = db.Column(db.String(320))

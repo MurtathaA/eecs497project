@@ -1674,3 +1674,7 @@ dialog .actions {
 .demo-entry { margin-top: 3rem; color: var(--muted); }
 .demo-banner { margin: 0; }
 @media (max-width: 600px) { .login-panel { margin: 1rem auto; } .entry-header { flex-wrap: wrap; gap: 12px; } }
+.organization-form { max-width: 760px; }
+.organization-form fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+.organization-form .field { margin-bottom: 1rem; }
+.organization-form [aria-invalid="true"] { border-color: #a12c2c; }

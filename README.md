@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Start Flask as described in [backend/README.md](backend/README.md), then open **http://localhost:5173/#/login**. Sign in with a CLI-provisioned user to discover database organizations and enter a read-only workspace.
+Start Flask as described in [backend/README.md](backend/README.md), then open **http://localhost:5173/#/login**. Sign in with a CLI-provisioned user to discover database organizations and enter an organization workspace with coordinator management.
 
 The preserved prototype is available only on the Vite development server at **http://localhost:5173/#/demo**. Its localStorage key, fictional records, and coordinator workflows are unchanged. It is disabled in production builds. For a production build and local preview:
 
@@ -145,10 +145,25 @@ view and reports an error. Login and logout both use the API client's CSRF token
 Passwords and tokens are never persisted in browser storage.
 
 `src/auth/Auth.jsx` holds session status and exposes the shared API client.
-`src/App.jsx` implements login, guards, discovery, and the read-only workspace.
+`src/App.jsx` implements login and route guards; `src/pages/OrganizationManagement.jsx`
+implements discovery, workspace details, and organization creation/editing forms.
 `src/PrototypeApp.jsx` preserves the existing coordinator app under the development
 router basename `/demo`. Its StoreProvider mounts only in that branch.
 
 Login throttling defaults to 10 attempts/minute and 100/hour per client IP.
 Local development uses memory storage; production startup requires a configured
 shared Redis store. See backend documentation for deployment requirements.
+
+## Organization management
+
+Signed-in users can create a database organization at `/#/organizations/new` and
+become its coordinator atomically. Coordinators can edit name, description, contact
+information, location, and timezone from the workspace's **Edit organization** link.
+Volunteers receive a read-only view; the backend enforces all mutations independently
+of the UI. Each edit requires the current integer revision. Conflicting edits keep
+the draft and offer a safe latest-version reload with the previous draft retained
+for comparison. Timezone changes are blocked once any events exist.
+
+Organization forms and discovery use Flask records only. The development-only
+`/#/demo` retains all existing localStorage and scheduling functionality, with no
+browser-data migration. See [backend API and concurrency details](backend/README.md).

@@ -47,6 +47,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
         data?.error || "request_failed",
         data?.message || "API request failed.",
       );
+      error.fields = data?.fields || {};
       if (error.status === 401 || error.code === "csrf_failed") csrfToken = null;
       if (error.status === 401 && error.code === "authentication_required") onUnauthorized?.(error);
       throw error;

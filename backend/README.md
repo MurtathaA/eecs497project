@@ -13,10 +13,11 @@ those workflows. Python **3.10 or later** is required (verified with Python 3.12
 - `config.py`: absolute local SQLite path and environment settings.
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
-- `api/`: `/api` blueprint with health, authentication, and read-only organization routes.
+- `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
 - `models/`: eight core entities, revocable login sessions, and shared validation conventions.
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
+- `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
 - `security.py`: Origin/Referer checks, JSON security errors, and private API response headers.
 - `cli.py`: trusted operator provisioning commands.
 - `migrations/`: Alembic environment configured through Flask-Migrate.
@@ -450,11 +451,11 @@ discovery uses `/#/organizations` and each workspace shows real membership detai
 The coordinator prototype is isolated at `/#/demo` on the development server only.
 
 Deferred: public registration, invitation delivery, password-recovery emails,
-email verification, MFA, organization/profile grant administration APIs, full CRUD,
+email verification, MFA, membership/profile grant administration APIs, organization deletion, event/volunteer CRUD,
 and database-backed scheduling/browser-data import. There is no security audit trail yet; production deployment still needs operational
 monitoring. Login rate limiting is now implemented as described below.
 Live PostgreSQL remains untested. The next milestone should add
-organization-scoped services/CRUD using these guards, with explicit grant-management
+volunteer/contact services using these guards, with explicit grant-management
 policy and authorization tests, while keeping browser migration a separate task.
 
 The CSRF and cookie defaults follow the maintained
@@ -495,7 +496,7 @@ npm run dev
 ```
 
 Open `http://localhost:5173/#/login`. The workspace lists only active database
-memberships; no localStorage records are shown. Login preserves an intended
+memberships; no localStorage records are shown. Users may also create organizations. Login preserves an intended
 workspace destination, restores the server session across refresh, and reports
 network outages separately from unauthorized access. Logout waits for the server
 before clearing authenticated state. The Vite development-only demo is at
@@ -526,3 +527,97 @@ share the proxy's IP limit. Do not use per-process memory counters in production
 refresh/logout flow. Both ports must be free; existing servers are not reused.
 The additional UI failure-state tests intercept API responses in the browser;
 the real flow keeps authentication, CSRF, and authorization fully enabled.
+
+## Database-backed organization management
+
+Authenticated users can create organizations from `/#/organizations/new`, including
+users with no existing memberships. Creation adds an **active coordinator** membership
+for the creator in the same transaction. The organization and membership either both
+persist or both roll back. The client cannot supply IDs, owners, roles, or memberships.
+Names need not be globally unique; stable organization IDs distinguish workspaces.
+
+| Method | Endpoint | Authorization / result |
+| --- | --- | --- |
+| GET | `/api/organizations` | Active memberships only; existing response wrapper preserved |
+| POST | `/api/organizations` | Authenticated user + CSRF; 201 `{organization, membership}` and Location header |
+| GET | `/api/organizations/<id>` | Active membership; `{organization}` |
+| PATCH | `/api/organizations/<id>` | Active coordinator + CSRF + current revision; 200 `{organization}` |
+
+Organization representations now include `email`, `phone`, and integer `revision`
+in addition to the previous ID/name/description/location/timezone fields. The existing
+membership endpoint is unchanged. There is no organization DELETE endpoint.
+
+Create example (send with the same authenticated cookies and `X-CSRFToken`):
+
+```json
+{"name":"Neighborhood Volunteers","timezone":"America/Chicago","email":"contact@example.org","phone":"+1 555-0100","location":"Community Center","description":"Local volunteers"}
+```
+
+A new organization starts at revision 1. Update only the fields you intend to change:
+
+```json
+{"revision":1,"name":"Neighborhood Volunteer Desk","phone":null}
+```
+
+The editable allowlist is name, timezone, description, email, phone, and location.
+Create requires name and timezone. Names/timezones cannot be null or blank. Optional
+fields may explicitly be null (clearing the value); omitted fields remain unchanged
+on PATCH. Blank optional strings normalize to null. Text is trimmed. Length limits:
+name 200, timezone 100, email 320, phone 40, location 300, description 5000 characters.
+Email uses the existing ASCII normalization/basic structure policy, not deliverability
+verification. Phone accepts digits and standard international/extension punctuation,
+not free text. Timezones use the existing IANA validator. Unknown/prohibited fields,
+invalid JSON objects, and invalid revisions are rejected rather than mass-assigned.
+
+Validation returns HTTP 422, for example:
+
+```json
+{"error":"validation_error","message":"Check the organization fields.","fields":{"timezone":"Use a valid IANA timezone"}}
+```
+
+The API client preserves the field map on `ApiError.fields`; React uses it as accessible
+field hints. Authentication failures remain 401, insufficient role in an accessible
+organization is 403, and unrelated/inactive-membership scopes are concealed with 404.
+CSRF remains required for both mutations. Membership roles are always database-derived.
+
+### Concurrency and timezone rules
+
+Migration `0003_org_revision.py` adds a nonnull positive revision defaulted to 1 for
+existing organizations. It uses ADD COLUMN to preserve populated SQLite parent tables
+and foreign keys. Apply it explicitly with the existing `flask ... db upgrade` command;
+normal startup does not migrate/reset data. Downgrade refuses populated organizations.
+
+PATCH requires the exact revision read by the editor. The service issues a conditional
+UPDATE using both organization ID and revision and increments the revision atomically.
+A stale update returns HTTP 409 `stale_revision`, leaving all data unchanged. Ordinary
+ORM writes also use SQLAlchemy version checking. Raw SQL/bulk writers must follow the
+same revision protocol; a writer that deliberately bypasses it is outside this API's
+concurrency guarantee. Revision protection is independent of timestamp precision.
+
+Changing timezone is rejected while **any** events exist, including cancelled/past
+events. A same-timezone submission is allowed. Timezone rejection rolls back every
+field and the revision increment; no event times are modified. SQLite obtains its
+write lock before querying events; PostgreSQL locks the organization row with FOR
+UPDATE. Future event creation/timezone services must coordinate on that same parent
+lock and policy. No event API is introduced by this milestone.
+
+The edit screen is available at `/#/organizations/<id>/edit` to coordinators only.
+The workspace shows real organization contacts, timezone, and membership role. A
+successful save navigates to fresh database details; returning to discovery fetches
+the current list. It never creates/updates a localStorage organization. On a stale
+edit, the draft stays visible and save is blocked. “Reload latest organization” loads
+the current revision and values while retaining the previous draft in an expandable
+comparison, so the coordinator can review and deliberately reapply changes. Network
+and validation failures retain typed input. Cancel does not issue a mutation.
+
+Verification commands remain `python -m pytest backend/tests`, `npm test`,
+`npm run test:e2e`, `npm run build`, and `git diff --check`. Browser tests use separate
+isolated accounts for management, volunteer access, and two-coordinator contention;
+the existing local demo scheduling tests still run. No developer credentials or
+existing databases are used.
+
+Remaining scope: no deletion/archival policy, membership administration, registration,
+event/volunteer CRUD, scheduling service, or browser-data import. Production Redis
+requirements still apply. Live PostgreSQL/Redis remain unverified. The next milestone
+can extend this service/validation/conditional-update pattern to volunteer/contact
+management with explicit permission and retention policies.

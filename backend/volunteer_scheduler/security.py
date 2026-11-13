@@ -10,10 +10,11 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS", "TRACE"}
 
 
 class APIError(Exception):
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, fields=None):
         self.status = status
         self.code = code
         self.message = message
+        self.fields = fields
 
 
 def _origin(value):
@@ -41,7 +42,10 @@ def init_security(app):
 
     @app.errorhandler(APIError)
     def handle_api_error(error):
-        return jsonify(error=error.code, message=error.message), error.status
+        body = {"error": error.code, "message": error.message}
+        if error.fields is not None:
+            body["fields"] = error.fields
+        return jsonify(body), error.status
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(error):

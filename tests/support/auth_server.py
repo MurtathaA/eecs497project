@@ -24,5 +24,14 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.add(Organization(id='browser-org', name='Database Test Organization', timezone='UTC'))
         db.session.flush()
         db.session.add(OrganizationMembership(user_id=user.id, organization_id='browser-org', role='coordinator'))
+        db.session.add(Organization(id='race-org', name='Concurrent Organization', timezone='UTC'))
+        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management']:
+            extra = User(id=user_id, email=f'{user_id}@example.invalid', display_name=user_id)
+            extra.set_password(password)
+            db.session.add(extra)
+        db.session.flush()
+        for user_id in ['race-a', 'race-b']:
+            db.session.add(OrganizationMembership(user_id=user_id, organization_id='race-org', role='coordinator'))
+        db.session.add(OrganizationMembership(user_id='browser-volunteer', organization_id='browser-org', role='volunteer'))
         db.session.commit()
     app.run(host='127.0.0.1', port=5058, debug=False, use_reloader=False)
