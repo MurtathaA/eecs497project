@@ -311,3 +311,14 @@ The migration preserves existing grants, drafts and published assignments. See t
 [portal setup, API and walkthrough](backend/README.md#volunteer-portal-mvp-0009) for creating
 operator-provisioned volunteer accounts and linking profiles. No registration, invitations,
 password recovery, signup guarantees, email or SMS delivery is implemented.
+
+## Full-stack Render deployment
+
+[Render deployment guide](docs/render-deployment.md) covers the root `render.yaml`, exact
+dashboard setup, environment checklist, PostgreSQL migrations, initial coordinator provisioning
+without a paid shell, and post-deployment smoke checks. The frontend uses a same-origin `/api`
+rewrite; set its literal destination to the API's actual public hostname before sign-in.
+
+All four resources have free options in this Blueprint. Free PostgreSQL expires after 30 days;
+durable hosting requires an explicit paid database upgrade. No deployment, commit or push
+happens automatically. Local Vite/Flask workflows and the development-only demo are preserved.

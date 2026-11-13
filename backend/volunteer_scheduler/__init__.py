@@ -2,7 +2,7 @@
 
 from flask import Flask, jsonify
 
-from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config, validate_config
+from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config, validate_config, database_uri
 from .extensions import csrf, db, limiter, login_manager, migrate
 from .security import init_security
 
@@ -16,7 +16,10 @@ def create_app(test_config=None):
             app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
         app.config.update(test_config)
 
+    app.config["SQLALCHEMY_DATABASE_URI"] = database_uri(app.config["SQLALCHEMY_DATABASE_URI"])
     validate_config(app)
+    from .production import init_production
+    init_production(app)
     init_security(app)
     csrf.init_app(app)
     limiter.init_app(app)
@@ -24,6 +27,11 @@ def create_app(test_config=None):
     if app.config["SQLALCHEMY_DATABASE_URI"] == DEFAULT_DATABASE_URI:
         (PROJECT_ROOT / "var").mkdir(parents=True, exist_ok=True)
 
+    if str(app.config["SQLALCHEMY_DATABASE_URI"]).startswith("postgresql+psycopg://"):
+        options = app.config["SQLALCHEMY_ENGINE_OPTIONS"]
+        for key, value in {"pool_size": 2, "max_overflow": 2, "pool_timeout": 10, "pool_recycle": 300,
+                           "connect_args": {"connect_timeout": 10}}.items():
+            options.setdefault(key, value)
     db.init_app(app)
     login_manager.init_app(app)
     migrate.init_app(app, db, directory=str(PROJECT_ROOT / "migrations"))

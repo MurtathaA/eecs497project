@@ -71,7 +71,7 @@ export RATELIMIT_STORAGE_URI='rediss://user:password@redis.example.org:6379/0'
 export SESSION_COOKIE_SECURE=true
 ```
 
-The PostgreSQL driver is optional and PostgreSQL connectivity has not been tested.
+The PostgreSQL driver and Gunicorn are included in runtime requirements. Live hosted PostgreSQL connectivity remains unverified; see the Render deployment guide.
 Never commit production credentials or use the development secret in production.
 
 ## Start the backend
@@ -93,7 +93,7 @@ liveness; it does not query the database or imply other services are implemented
 Unknown routes return JSON 404, unsupported methods return JSON 405 with an Allow
 header, and unhandled production errors return generic JSON 500. Flask logs the
 exception on the server. Debug mode is for local use only; its debugger may show
-exception details. Deployment needs a production WSGI server and HTTPS.
+exception details. The Render configuration now supplies Gunicorn and a trusted HTTPS proxy boundary; see the deployment guide below.
 
 ## Core entities and relationships
 
@@ -1526,3 +1526,19 @@ Live PostgreSQL concurrency and Redis remain unverified. Large roster optimizati
 registration/invitations, password recovery, independent qualification verification, notification
 delivery and broad reporting remain outside this MVP. Recommended next: operational PostgreSQL
 validation and deployment/account-recovery planning before onboarding real volunteer groups.
+
+## Deploying the full application to Render
+
+See [the Render deployment guide](../docs/render-deployment.md) for the environment checklist,
+Blueprint setup, free-tier limits, migration protocol, secure local CLI provisioning and smoke
+checks. `APP_ENV=production` now requires PostgreSQL and trusted hosts outside isolated tests.
+Standard PostgreSQL URLs select psycopg 3 automatically; local development still defaults to
+SQLite and memory rate limiting. `PUBLIC_ORIGIN` plus `TRUST_PROXY=true` configure the explicit
+Render proxy boundary while keeping strict CSRF, host-only cookies and HTTPS enforcement.
+Gunicorn starts only after one serialized migration step; its workers never run migrations.
+`/api/health` remains liveness, and `/api/ready` checks schema/database/rate-limit readiness.
+No frontend CORS or API-origin setting is required with the documented same-origin rewrite.
+
+The Blueprint is a free evaluation deployment. PostgreSQL expires after 30 days; durable
+production storage needs an explicit paid upgrade. Render shell and pre-deploy hooks are paid
+features and are not used by the free configuration. No production credentials belong in Git.

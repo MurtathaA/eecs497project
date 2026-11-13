@@ -1,4 +1,5 @@
 import logging
+import sqlalchemy as sa
 from logging.config import fileConfig
 
 from flask import current_app
@@ -11,7 +12,7 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-fileConfig(config.config_file_name)
+fileConfig(config.config_file_name, disable_existing_loggers=False)
 logger = logging.getLogger('alembic.env')
 
 
@@ -99,6 +100,10 @@ def run_migrations_online():
         )
 
         with context.begin_transaction():
+            if connection.dialect.name == 'postgresql':
+                # Serialize all online migration entry points across overlapping deploys.
+                connection.execute(sa.text("SET LOCAL lock_timeout = '60s'"))
+                connection.execute(sa.text("SELECT pg_advisory_xact_lock(497, 2026)"))
             context.run_migrations()
 
 

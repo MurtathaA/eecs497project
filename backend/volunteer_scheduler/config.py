@@ -10,14 +10,28 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATABASE_URI = f"sqlite:///{PROJECT_ROOT / 'var' / 'volunteer_desk.sqlite3'}"
 
 
+def database_uri(value):
+    """Render URLs use PostgreSQL's standard scheme; explicitly select psycopg 3."""
+    for scheme in ("postgres://", "postgresql://"):
+        if isinstance(value, str) and value.startswith(scheme):
+            return "postgresql+psycopg://" + value[len(scheme):]
+    return value
+
+
 def load_config():
     environment = os.environ.get("APP_ENV", "development").lower()
     production = environment == "production"
     hosts = os.environ.get("TRUSTED_HOSTS", "")
+    public_origin = os.environ.get("PUBLIC_ORIGIN", "").rstrip("/")
+    if not hosts:
+        hosts = ",".join(filter(None, [os.environ.get("RENDER_EXTERNAL_HOSTNAME"), urlsplit(public_origin).hostname]))
     return {
         "APP_ENV": environment,
         "SECRET_KEY": os.environ.get("SECRET_KEY") if production else os.environ.get("SECRET_KEY", "dev"),
-        "SQLALCHEMY_DATABASE_URI": os.environ.get("SQLALCHEMY_DATABASE_URI", DEFAULT_DATABASE_URI),
+        "SQLALCHEMY_DATABASE_URI": database_uri(os.environ.get("SQLALCHEMY_DATABASE_URI") or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URI),
+        "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True, "hide_parameters": True},
+        "PUBLIC_ORIGIN": public_origin,
+        "TRUST_PROXY": os.environ.get("TRUST_PROXY", "false").lower() == "true",
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
         "SESSION_COOKIE_NAME": "__Host-volunteer_desk_session" if production else "volunteer_desk_session",
         "SESSION_COOKIE_HTTPONLY": True,
@@ -67,3 +81,18 @@ def validate_config(app):
                 or app.config["RATELIMIT_SWALLOW_ERRORS"]
                 or app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"]):
             raise ValueError("Production requires a shared Redis rate-limit store with fail-closed behavior")
+
+        if not app.testing:
+            uri = str(app.config["SQLALCHEMY_DATABASE_URI"])
+            if not uri.startswith("postgresql+psycopg://"):
+                raise ValueError("Production requires a PostgreSQL database using psycopg")
+            if not app.config["TRUSTED_HOSTS"]:
+                raise ValueError("Production requires explicit TRUSTED_HOSTS or Render's hostname")
+        origin = app.config["PUBLIC_ORIGIN"]
+        if origin:
+            parsed = urlsplit(origin)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path or parsed.query or parsed.fragment or parsed.port not in (None, 443)):
+                raise ValueError("PUBLIC_ORIGIN must be a single HTTPS origin without path or credentials")
+            if not app.config["TRUSTED_HOSTS"] or parsed.hostname not in app.config["TRUSTED_HOSTS"]:
+                raise ValueError("TRUSTED_HOSTS must include PUBLIC_ORIGIN's hostname")

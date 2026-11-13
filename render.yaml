@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Before creating the Blueprint, choose a globally unique API name and update
+# BOTH its name/references and the literal HTTPS rewrite destination below.
+services:
+  - type: web
+    name: volunteer-desk-frontend
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.4
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://volunteer-desk-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /api/*
+        name: Cache-Control
+        value: no-store
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+
+  - type: web
+    name: volunteer-desk-api
+    runtime: python
+    plan: free
+    region: ohio
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash scripts/render-start.sh
+    healthCheckPath: /api/ready
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.16
+      - key: APP_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PUBLIC_ORIGIN
+        fromService:
+          type: web
+          name: volunteer-desk-frontend
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SQLALCHEMY_DATABASE_URI
+        fromDatabase:
+          name: volunteer-desk-db
+          property: connectionString
+      - key: RATELIMIT_STORAGE_URI
+        fromService:
+          type: keyvalue
+          name: volunteer-desk-limits
+          property: connectionString
+
+  - type: keyvalue
+    name: volunteer-desk-limits
+    plan: free
+    region: ohio
+    ipAllowList: [] # Private connections only.
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: volunteer-desk-db
+    plan: free # Expires after 30 days. Upgrade explicitly for durable hosting.
+    region: ohio
+    databaseName: volunteer_desk
+    user: volunteer_desk
+    ipAllowList: [] # Temporarily allow only your own IP for local administration.

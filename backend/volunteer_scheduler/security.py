@@ -29,6 +29,11 @@ def _origin(value):
 
 def init_security(app):
     @app.before_request
+    def enforce_https():
+        if app.config["APP_ENV"] == "production" and not request.is_secure:
+            raise APIError(400, "https_required", "HTTPS is required.")
+
+    @app.before_request
     def check_request_origin():
         if not request.path.startswith("/api/") or request.method in SAFE_METHODS:
             return
@@ -60,4 +65,7 @@ def init_security(app):
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Content-Type-Options"] = "nosniff"
+        if app.config["APP_ENV"] == "production" and request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+            response.headers["X-Frame-Options"] = "DENY"
         return response

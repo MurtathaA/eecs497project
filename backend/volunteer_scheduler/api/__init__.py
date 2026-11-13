@@ -24,3 +24,24 @@ bp.register_blueprint(organizations_bp)
 @bp.get("/health")
 def health():
     return jsonify(status="ok", service="volunteer-desk-api")
+
+
+@bp.get('/ready')
+def ready():
+    """Read-only dependency/schema check, with no credentials in responses or logs."""
+    from flask import current_app
+    from alembic.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+    from ..config import PROJECT_ROOT
+    from ..extensions import db, limiter
+    try:
+        with db.engine.connect() as connection:
+            connection.execute(db.text('SELECT 1'))
+            current = set(MigrationContext.configure(connection).get_current_heads())
+            expected = set(ScriptDirectory(str(PROJECT_ROOT / 'migrations')).get_heads())
+            if current != expected or not limiter.storage.check():
+                raise RuntimeError('Dependency or schema unavailable')
+    except Exception:
+        current_app.logger.warning('Readiness check failed: database, schema, or rate-limit store unavailable')
+        return jsonify(status='unavailable'), 503
+    return jsonify(status='ready')
