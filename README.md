@@ -2,6 +2,12 @@
 
 Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, and scheduling-group management. Automated generation, persistent manual review, group exceptions, and transactional publication are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
 
+The authenticated workspace now restores the Stage 2 sidebar, organization switcher,
+dashboard, event list/calendar, volunteer directory, and grayscale styling around
+the current API-backed workflows. See [UI restoration and verification](docs/stage2-ui-restoration.md)
+for the integration details and changed files. The development-only `/#/demo`
+continues to use its separate fictional browser data.
+
 ## Run locally
 
 Install **Node.js 22.12 or later** with npm, then run:

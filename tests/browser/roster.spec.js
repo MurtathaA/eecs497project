@@ -108,6 +108,7 @@ test('field errors and uncertain submission retries keep values and request iden
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/me') return route.fulfill({ json: { user: { id: 'u', display_name: 'Coordinator' } } });
+    if (path === '/api/organizations/roster-org') return route.fulfill({ json: { organization: { id: 'roster-org', name: 'Roster Organization', timezone: 'UTC', revision: 1 } } });
     if (path.endsWith('/memberships/me')) return route.fulfill({ json: { membership: { role: 'coordinator' } } });
     if (path.endsWith('/csrf')) return route.fulfill({ json: { csrf_token: 'test' } });
     if (route.request().method() === 'POST') {

@@ -1687,3 +1687,89 @@ dialog .actions {
 
 .qualification-choice { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 .qualification-choice input { width: auto; min-height: auto; }
+
+/* Restored Stage 2 coordinator workspace, powered by the real backend. */
+.production-shell .sidebar { z-index: 2; }
+.production-shell .sidebar-secondary-label { margin-top: 22px; }
+.production-shell .sidebar-bottom { padding-top: 22px; }
+.production-shell .portal-link { font-weight: 600; }
+.production-shell .account-name { color: var(--muted); font-size: 13px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.production-shell .topbar > .notice { margin: 0; max-width: 230px; }
+.production-shell .topbar .button, .production-shell .topbar button { white-space: nowrap; }
+.entry-account { display: flex; align-items: center; gap: 18px; }
+.entry-account > span { font-size: 14px; color: var(--muted); }
+.production-shell .workspace > main { padding: 36px; }
+.production-shell .organization-details { margin-top: 22px; }
+.organization-details dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px 24px; }
+.organization-details dl > div { min-width: 0; }
+.organization-details dt { font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.organization-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.organization-details .section-heading { margin-bottom: 12px; }
+.production-shell .sidebar nav .nav-item.active { box-shadow: inset 3px 0 0 #30332f; }
+.production-shell .sidebar nav .nav-item:focus-visible { outline-offset: -1px; }
+.demo-floating { font-size: 12px; padding: 12px 24px; margin: 0; text-align: center; }
+@media (max-width: 1200px) {
+  .production-shell .workspace > main { padding: 28px 24px; }
+  .production-shell .account-name { display: none; }
+}
+@media (max-width: 850px) {
+  .production-shell .sidebar-secondary-label { display: none; }
+  .production-shell .sidebar-bottom { padding: 0 18px 10px; }
+  .production-shell .sidebar nav { padding-bottom: 7px; }
+  .production-shell .sidebar nav .nav-item.active { box-shadow: inset 0 -3px 0 #30332f; }
+  .production-shell .topbar .demo-tag { display: none; }
+}
+@media (max-width: 560px) {
+  .production-shell .workspace > main { padding: 24px 16px; }
+  .production-shell .topbar { flex-wrap: wrap; }
+  .production-shell .topbar > div:first-child { flex-basis: 100%; }
+  .production-shell .topbar button { min-height: 36px; }
+  .organization-details dl { grid-template-columns: 1fr; }
+  .entry-account { gap: 8px; }
+  .entry-account > span { display: none; }
+}
+/* Restore the Stage 2 list/calendar presentation on authenticated event records. */
+.event-filters.panel { padding: 16px 20px; align-items: end; }
+.event-filters.panel .field { min-width: 115px; flex: 1 1 150px; margin: 0; }
+.event-filters.panel button { flex: 0 0 auto; }
+.list-pagination { margin-top: 20px; }
+.production-shell .event-preview { color: inherit; }
+.production-shell .event-preview:hover { background: #f8f9f5; }
+.production-shell .calendar-toolbar { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .event-filters.panel .field { flex-basis: 100%; }
+  .view-bar { align-items: flex-start; flex-wrap: wrap; }
+  .production-shell .event-preview > .badge { margin-left: 0; }
+}
+.roster-directory-panel .section-heading { margin-bottom: 16px; }
+.roster-live-table { min-width: 570px; }
+.roster-live-table td { padding-top: 17px; padding-bottom: 17px; }
+.roster-directory-panel > .actions { margin-top: 20px; }
+/* Keep long names, email addresses, and scheduling controls within their panels. */
+.production-shell main { overflow-wrap: anywhere; }
+.production-shell .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.production-shell .table-scroll:focus-visible { outline-offset: -3px; }
+.production-shell .scheduling-workflow label:has(> input[type="checkbox"]) {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.scheduling-workflow li { padding: 12px 0; }
+.scheduling-workflow li button { margin: 4px 0 4px 12px; }
+.scheduling-workflow h4 { margin: 20px 0 8px; }
+.production-shell .calendar-note { margin-top: 16px; }
+@media (max-width: 700px) {
+  .roster-live-table { min-width: 0; table-layout: fixed; }
+  .roster-live-table th:last-child, .roster-live-table td:last-child { display: none; }
+  .roster-live-table td, .roster-live-table th { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
+}
+@media (max-width: 560px) {
+  .production-shell .stats-grid { grid-template-columns: 1fr; }
+  .production-shell footer, .entry-layout > footer { padding: 16px; flex-wrap: wrap; }
+}

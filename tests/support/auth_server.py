@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.flush()
         db.session.add(OrganizationMembership(user_id=user.id, organization_id='browser-org', role='coordinator'))
         db.session.add(Organization(id='race-org', name='Concurrent Organization', timezone='UTC'))
-        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer', 'workflow', 'portal-coordinator', 'portal-volunteer']:
+        for user_id in ['race-a', 'race-b', 'browser-volunteer', 'management', 'roster', 'roster-peer', 'events-user', 'events-peer', 'readiness', 'readiness-peer', 'groups', 'groups-peer', 'workflow', 'portal-coordinator', 'portal-volunteer', 'ui-restoration']:
             extra = User(id=user_id, email=f'{user_id}@example.invalid', display_name=user_id)
             extra.set_password(password)
             db.session.add(extra)
@@ -70,6 +70,22 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
         db.session.add(EventRole(id='workflow-clinical',organization_id='workflow-org',event_id='workflow-e1',name='Clinical',required_count=1))
         db.session.flush()
         db.session.add(RoleQualification(organization_id='workflow-org',role_id='workflow-clinical',qualification_id='workflow-q'))
+        # Dedicated UI fixtures avoid sharing mutable records with workflow tests.
+        db.session.add(Organization(id='ui-org', name='UI Community', timezone='America/Los_Angeles'))
+        db.session.add(Organization(id='ui-other', name='Other UI Community', timezone='Pacific/Kiritimati'))
+        db.session.flush()
+        for organization_id in ['ui-org', 'ui-other']:
+            db.session.add(OrganizationMembership(user_id='ui-restoration', organization_id=organization_id, role='coordinator'))
+            db.session.add(VolunteerProfile(id=f'{organization_id}-volunteer', organization_id=organization_id,
+                name=f'{organization_id} volunteer', email=f'{organization_id}@example.invalid'))
+        for number in range(103):
+            event_date = date(2035, 6, 15) if number < 101 else date(2035, 6, 30) if number == 101 else date(2035, 7, 1)
+            name = f'Calendar event {number + 1:03}' if number < 101 else 'Month boundary event' if number == 101 else 'Next month event'
+            db.session.add(Event(id=f'ui-event-{number}', organization_id='ui-org', name=name, date=event_date,
+                start_time=time(9), end_time=time(12), status='open', location='Community Hall'))
+        db.session.flush()
+        for number in range(103):
+            db.session.add(EventRole(id=f'ui-role-{number}', organization_id='ui-org', event_id=f'ui-event-{number}', name='Helper', required_count=1))
         db.session.add(Organization(id='portal-org',name='Portal Organization',timezone='America/New_York',email='coordinator@example.invalid'))
         db.session.flush()
         db.session.add(OrganizationMembership(user_id='portal-coordinator',organization_id='portal-org',role='coordinator'))

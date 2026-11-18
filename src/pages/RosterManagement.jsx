@@ -13,18 +13,10 @@ const fields = [["name", "Name", 200], ["email", "Email", 320], ["phone", "Phone
 const formValues = (row = {}, kind) => ({ name: row.name ?? "", email: row.email ?? "", phone: row.phone ?? "",
   ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "" } : {}) });
 
-export function OrganizationNavigation({ organizationId }) {
-  return <nav className="actions roster-nav" aria-label="Organization navigation"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link><Link className="button" to={base(organizationId, "volunteers")}>Volunteers</Link><Link className="button" to={base(organizationId, "contacts")}>Contact accounts</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/events`}>Events</Link><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/qualifications`}>Qualifications</Link><Link className="button" to={`${base(organizationId, "groups")}`}>Groups</Link><Link className="button" to={`${base(organizationId, "scheduling")}`}>Scheduling</Link></nav>;
-}
 export function RosterLayout() {
-  const { organizationId } = useParams();
-  const resource = useResource(`/api/organizations/${encodeURIComponent(organizationId)}/memberships/me`);
-  return <ResourceState resource={resource}>
-    {resource.data?.membership.role === "coordinator" ? <>
-      <OrganizationNavigation organizationId={organizationId} />
-      <Outlet context={{ organizationId }} />
-    </> : <div role="alert" className="notice error">Only active coordinators can access the roster. <Link to={`/organizations/${encodeURIComponent(organizationId)}`}>Organization overview</Link></div>}
-  </ResourceState>;
+  const context = useOutletContext();
+  return context.membership.role === "coordinator" ? <Outlet context={context} /> :
+    <div role="alert" className="notice error">Only active coordinators can access these management tools. <Link to={`/organizations/${encodeURIComponent(context.organizationId)}`}>Organization overview</Link></div>;
 }
 function Pager({ page, offset, setOffset }) {
   return <div className="actions"><button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous page</button><span role="status">{page.total} records · {offset + 1 > page.total ? 0 : offset + 1}–{Math.min(offset + page.limit, page.total)}</span><button type="button" disabled={!page.has_more} onClick={() => setOffset(offset + 50)}>Next page</button></div>;
@@ -44,8 +36,13 @@ export function RosterDirectory({ kind }) {
       {kind === "volunteers" && <Field label="Volunteer status"><select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>}
     </form>
     <ResourceState resource={resource}>
-      {resource.data?.[kind].length === 0 ? <p>No {kind} found.</p> : <div className="organization-grid">{resource.data?.[kind].map((row) => <article className="organization-card" key={row.id}><h2><Link to={`${base(organizationId, kind)}/${row.id}`}>{row.name}</Link></h2><p>{row.email || "No personal email"}</p>{kind === "volunteers" && <p>Status: {row.status}</p>}</article>)}</div>}
-      {resource.data && <Pager page={resource.data.page} offset={offset} setOffset={setOffset} />}
+      <section className="panel roster-directory-panel">
+        <div className="section-heading"><div><p className="eyebrow">KNOW YOUR COMMUNITY</p><h2>{kind === "volunteers" ? "Volunteer profiles" : "Contact accounts"}</h2></div><span className="muted">{resource.data?.page.total ?? 0} total records</span></div>
+        {resource.data?.[kind].length === 0 ? <p>No {kind} found.</p> : <div className="table-scroll" role="region" aria-label={title(kind)} tabIndex={0}><table className="roster-live-table"><thead><tr><th scope="col">Name</th><th scope="col">Contact information</th>{kind === "volunteers" && <th scope="col">Status</th>}<th scope="col">Details</th></tr></thead><tbody>
+          {resource.data?.[kind].map(row => <tr key={row.id}><td><Link className="strong-link" to={`${base(organizationId, kind)}/${row.id}`}>{row.name}</Link></td><td><div className="contact-cell">{row.email || "No email provided"}<small>{row.phone || "No phone provided"}</small></div></td>{kind === "volunteers" && <td><span className={`badge badge-${row.status}`}>{row.status}</span></td>}<td><Link to={`${base(organizationId, kind)}/${row.id}`}>View {single(kind)}</Link></td></tr>)}
+        </tbody></table></div>}
+        {resource.data && <Pager page={resource.data.page} offset={offset} setOffset={setOffset} />}
+      </section>
     </ResourceState>
   </>;
 }

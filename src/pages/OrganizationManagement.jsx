@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { OrganizationNavigation } from "./RosterManagement.jsx";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import CoordinatorDashboard from "./CoordinatorDashboard.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
 import { Field, FormError, PageHeading } from "../components/UI.jsx";
@@ -17,39 +17,33 @@ const valuesOf = (organization = {}) => Object.fromEntries(definitions.map(([key
 export function Organizations() {
   const resource = useResource("/api/organizations");
   return <>
-    <PageHeading title="Your organizations" actions={<Link className="button primary" to="/organizations/new">Create organization</Link>}>Organizations available through your current membership.</PageHeading>
+    <PageHeading eyebrow="YOUR WORKSPACE" title="Your organizations" actions={<Link className="button primary" to="/organizations/new">Create organization</Link>}>Select the community you're coordinating, or create a new organization.</PageHeading>
     <ResourceState resource={resource}>
-      {resource.data?.organizations.length === 0 ? <section className="panel"><h2>No organization memberships</h2><p>Create an organization or ask a coordinator to arrange membership.</p></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}><h2>{org.name}</h2><p>{org.description}</p><Link className="button primary" to={organizationPath(org.id)}>Open workspace</Link></article>)}</div>}
+      {resource.data?.organizations.length === 0 ? <section className="panel"><h2>No organization memberships</h2><p>Create an organization or ask a coordinator to arrange membership.</p></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}>
+        <div className="card-top"><span className="organization-monogram" aria-hidden="true">{org.name.slice(0, 1).toUpperCase()}</span><span className="badge">Organization</span></div>
+        <h2>{org.name}</h2><p>{org.description || "Your volunteer coordination workspace."}</p>
+        <dl className="organization-meta"><div><dt>Location</dt><dd>{org.location || "Not provided"}</dd></div><div><dt>Timezone</dt><dd>{org.timezone || "Not provided"}</dd></div></dl>
+        <Link className="button primary full-width" to={organizationPath(org.id)}>Open workspace <span aria-hidden="true">→</span></Link>
+      </article>)}</div>}
     </ResourceState>
   </>;
 }
 
-function useOrganizationData(id) {
-  const organization = useResource(apiPath(id));
-  const membership = useResource(`${apiPath(id)}/memberships/me`);
-  return { organization: organization.data?.organization, membership: membership.data?.membership,
-    resource: { data: organization.data && membership.data, error: organization.error || membership.error,
-      retry: () => { organization.retry(); membership.retry(); } } };
-}
-
 export function Workspace() {
-  const { organizationId } = useParams();
-  const { organization, membership, resource } = useOrganizationData(organizationId);
+  const { organizationId, organization, membership } = useOutletContext();
   const { state } = useLocation();
   return <>
-    <Link to="/organizations">← Your organizations</Link>
-    <ResourceState resource={resource}>
-      {state?.notice && <p role="status" className="notice success">{state.notice}</p>}
-      <PageHeading title={organization?.name} eyebrow="ORGANIZATION WORKSPACE"
-        actions={membership?.role === "coordinator" && <Link className="button" to={`${organizationPath(organizationId)}/edit`}>Edit organization</Link>} />
-      {membership?.role === "coordinator" && <OrganizationNavigation organizationId={organizationId} />}
-      <section className="panel"><h2>Organization details</h2>
-        <p>Role: <strong>{membership?.role}</strong></p>
-        <dl>{definitions.filter(([key]) => key !== "name").map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization?.[key] || "Not provided"}</dd></div>)}</dl>
-        <p><Link className="button primary" to={`${organizationPath(organizationId)}/portal`}>Open volunteer dashboard</Link></p>
-        <Link className="button" to="/organizations">Switch organization</Link>
-      </section>
-    </ResourceState>
+    {state?.notice && <p role="status" className="notice success">{state.notice}</p>}
+    <PageHeading title={organization.name} eyebrow={membership.role === "coordinator" ? "COORDINATOR OVERVIEW · DASHBOARD" : "ORGANIZATION OVERVIEW"}
+      actions={membership?.role === "coordinator" && <><Link className="button" to={`${organizationPath(organizationId)}/volunteers/new`}>+ Add volunteer</Link><Link className="button primary" to={`${organizationPath(organizationId)}/events/new`}>+ Create event</Link></>}>
+      {organization?.description || "Manage your volunteers, events, and schedules in one place."}
+    </PageHeading>
+    {membership?.role === "coordinator" && <CoordinatorDashboard organizationId={organizationId} />}
+    <section className="panel organization-details"><div className="section-heading"><div><p className="eyebrow">YOUR ORGANIZATION</p><h2>Organization details</h2></div>{membership?.role === "coordinator" && <Link className="button" to={`${organizationPath(organizationId)}/edit`}>Edit organization</Link>}</div>
+      <p>Role: <strong>{membership?.role}</strong></p>
+      <dl>{definitions.filter(([key]) => key !== "name").map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization?.[key] || "Not provided"}</dd></div>)}</dl>
+      <p className="actions"><Link className="button" to={`${organizationPath(organizationId)}/portal`}>Open volunteer dashboard</Link><Link className="button" to="/organizations">All organizations</Link></p>
+    </section>
   </>;
 }
 
@@ -57,14 +51,11 @@ export function OrganizationCreate() {
   return <OrganizationForm />;
 }
 export function OrganizationEdit() {
-  const { organizationId } = useParams();
-  const { organization, membership, resource } = useOrganizationData(organizationId);
-  return <ResourceState resource={resource}>
-    {membership?.role === "coordinator" ? <OrganizationForm key={organizationId} organization={organization} /> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>}
-  </ResourceState>;
+  const { organizationId, organization, membership, refreshOrganization } = useOutletContext();
+  return membership.role === "coordinator" ? <OrganizationForm key={organizationId} organization={organization} onSaved={refreshOrganization} /> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>;
 }
 
-function OrganizationForm({ organization }) {
+function OrganizationForm({ organization, onSaved }) {
   const { client } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState(() => valuesOf(organization));
@@ -85,6 +76,7 @@ function OrganizationForm({ organization }) {
       const result = await client.request(editing ? apiPath(organization.id) : "/api/organizations", {
         method: editing ? "PATCH" : "POST", body: { ...form, ...(editing ? { revision } : {}) },
       });
+      onSaved?.();
       navigate(organizationPath(result.organization.id), { replace: true, state: { notice: editing ? "Organization updated." : "Organization created." } });
     } catch (failure) {
       setFields(failure.fields || {});

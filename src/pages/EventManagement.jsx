@@ -13,26 +13,75 @@ const values = (row) => ({ name: row?.name ?? "", description: row?.description 
   roles: row?.roles.map((role) => ({ ...role, key: role.id, description: role.description ?? "", eligibility_description: role.eligibility_description ?? "" })) ?? [blankRole()] });
 const definitions = [["name", "Event name", "text", 200], ["description", "Description", "textarea", 5000], ["date", "Event date", "date"], ["start_time", "Start time", "time"], ["end_time", "End time", "time"], ["location", "Location", "text", 300]];
 
+function organizationDate(timezone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function EventCalendar({ rows, base, month, today }) {
+  const year = month.getFullYear(), index = month.getMonth();
+  const offset = (new Date(year, index, 1).getDay() + 6) % 7;
+  const total = Math.ceil((offset + new Date(year, index + 1, 0).getDate()) / 7) * 7;
+  const dateKey = (day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  const byDay = new Map();
+  for (const event of rows) byDay.set(event.date, [...(byDay.get(event.date) || []), event]);
+  return <div className="calendar-scroll" role="region" aria-label="Event calendar" tabIndex={0}>
+    <div className="calendar-grid">
+      {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(label => <div className="calendar-day-label" key={label}>{label}</div>)}
+      {Array.from({ length: total }, (_, n) => {
+        const day = new Date(year, index, n - offset + 1), key = dateKey(day);
+        const inMonth = day.getMonth() === index;
+        const isToday = key === today;
+        return <div key={key} className={`calendar-cell${inMonth ? "" : " outside-month"}${isToday ? " today" : ""}`}>
+          <time dateTime={key} aria-current={isToday ? "date" : undefined}>{day.getDate()}</time>
+          {inMonth && (byDay.get(key) || []).map(event => <Link key={event.id} className="calendar-event" to={`${base}/${encodeURIComponent(event.id)}`} aria-label={`${event.name}, ${event.date}, ${event.start_time.slice(0, 5)}, ${event.status}`}><small>{event.start_time.slice(0, 5)} · {event.status}</small><strong>{event.name}</strong></Link>)}
+        </div>;
+      })}
+    </div>
+  </div>;
+}
 export function EventDirectory() {
-  const { organizationId } = useOutletContext();
+  const { organizationId, organization } = useOutletContext();
   const [filters, setFilters] = useState({ q: "", status: "all", priority: "all", period: "all", date_from: "", date_to: "" });
   const [query, setQuery] = useState(filters), [offset, setOffset] = useState(0);
-  const resource = useResource(`/api${base(organizationId)}?${new URLSearchParams({ ...query, limit: 50, offset })}`);
+  const [view, setView] = useState("list");
+  const today = organizationDate(organization.timezone);
+  const currentMonth = () => new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1);
+  const [month, setMonth] = useState(currentMonth);
+  const basePath = base(organizationId);
+  const monthStart = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-01`;
+  const monthEnd = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+  const dateFrom = query.date_from && query.date_from > monthStart ? query.date_from : monthStart;
+  const dateTo = query.date_to && query.date_to < monthEnd ? query.date_to : monthEnd;
+  const outsideRange = view === "calendar" && dateFrom > dateTo;
+  const limit = view === "calendar" ? 100 : 50;
+  const params = view === "calendar" ? { ...query, date_from: outsideRange ? monthStart : dateFrom, date_to: outsideRange ? monthEnd : dateTo, limit, offset } : { ...query, limit, offset };
+  const resource = useResource(`/api${basePath}?${new URLSearchParams(params)}`);
+  const rows = outsideRange ? [] : resource.data?.events || [];
+  function changeMonth(value) { setMonth(value); setOffset(0); }
   return <>
-    <PageHeading title="Events" actions={<Link className="button primary" to={`${base(organizationId)}/new`}>Create event</Link>}>Staffing numbers describe requirements, not assignments.</PageHeading>
-    <form className="event-filters" onSubmit={(event) => { event.preventDefault(); setQuery({ ...filters }); setOffset(0); }}>
+    <PageHeading eyebrow="PLAN YOUR COMMUNITY'S WORK" title="Events" actions={<Link className="button primary" to={`${basePath}/new`}>Create event</Link>}>Manage event details, volunteer roles, and scheduling requirements. All dates and times use {organization.timezone}.</PageHeading>
+    <div className="view-bar"><div className="segmented" role="group" aria-label="Event view"><button type="button" aria-pressed={view === "list"} onClick={() => { setView("list"); setOffset(0); }}>List view</button><button type="button" aria-pressed={view === "calendar"} onClick={() => { setView("calendar"); setOffset(0); }}>Calendar view</button></div><span className="muted">Requirements shown here are not confirmed assignments.</span></div>
+    <form className="event-filters panel" onSubmit={(event) => { event.preventDefault(); setQuery({ ...filters }); setOffset(0); }}>
       <Field label="Search events"><input maxLength={200} value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} /></Field>
-      {[["status", "Event status", ["all", "draft", "open", "cancelled"]], ["priority", "Priority", ["all", "low", "medium", "high"]], ["period", "Date period", ["all", "upcoming", "past"]]].map(([key, label, choices]) => <Field key={key} label={label}><select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}>{choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}</select></Field>)}
-      {[['date_from', 'From date'], ['date_to', 'Through date']].map(([key, label]) => <Field key={key} label={label}><input type="date" value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} /></Field>)}
+      {[["status", "Event status", ["all", "draft", "open", "cancelled"]], ["priority", "Priority", ["all", "low", "medium", "high"]], ["period", "Date period", ["all", "upcoming", "past"]]].map(([key, label, choices]) => <Field key={key} label={label}><select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}>{choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}</select></Field>)}
+      {[["date_from", "From date"], ["date_to", "Through date"]].map(([key, label]) => <Field key={key} label={label}><input type="date" min={key === "date_to" ? filters.date_from : undefined} max={key === "date_from" ? filters.date_to : undefined} value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} /></Field>)}
       <button>Apply filters</button>
     </form>
+    {view === "calendar" && <div className="calendar-toolbar"><button type="button" onClick={() => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>Previous month</button><h2 aria-live="polite">{month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h2><div className="actions"><button type="button" onClick={() => changeMonth(currentMonth())}>Today</button><button type="button" onClick={() => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>Next month</button></div></div>}
     <ResourceState resource={resource}>
-      {resource.data?.events.length === 0 && <p>No events found.</p>}
-      <div className="organization-grid">{resource.data?.events.map((row) => <article className="organization-card" key={row.id}><h2><Link to={`${base(organizationId)}/${row.id}`}>{row.name}</Link></h2><p>{row.date} · {row.start_time}–{row.end_time} ({row.timezone})</p><p>Status: <strong>{row.status}</strong> · Priority: {row.priority}</p><p>{row.required_volunteers} volunteers required</p></article>)}</div>
-      {resource.data && <div className="actions"><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous page</button><span>{resource.data.page.total} events</span><button type="button" disabled={!resource.data.page.has_more} onClick={() => setOffset(offset + 50)}>Next page</button></div>}
+      {view === "list" ? <section className="panel">
+        <div className="section-heading"><h2>Event directory</h2><span className="muted">{resource.data?.page.total} matching events</span></div>
+        {rows.length ? <div className="event-preview-list">{rows.map(row => <Link className="event-preview" aria-label={row.name} to={`${basePath}/${encodeURIComponent(row.id)}`} key={row.id}><span className="date-tile"><small>{new Date(`${row.date}T12:00:00`).toLocaleDateString("en-US", { month: "short" })}</small><strong>{Number(row.date.slice(-2))}</strong></span><span className="preview-content"><strong>{row.name}</strong><span>{row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.location}</span><span>{row.required_volunteers} volunteers required · {row.priority} priority</span></span><span className={`badge badge-${row.status}`}>{row.status}</span></Link>)}</div> : <p>No events found.</p>}
+        {resource.data && <div className="actions list-pagination"><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous page</button><span>{resource.data.page.total} events</span><button type="button" disabled={!resource.data.page.has_more} onClick={() => setOffset(offset + 50)}>Next page</button></div>}
+      </section> : <section className="panel">
+        <EventCalendar rows={rows} base={basePath} month={month} today={today} />
+        <p className="calendar-note" role="status">{outsideRange ? 0 : resource.data?.page.total} matching events this month. Events reflect the selected status, priority, and date filters.</p>
+        {!outsideRange && resource.data && <div className="actions list-pagination"><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous calendar page</button><span>Showing {rows.length ? offset + 1 : 0}–{offset + rows.length} of {resource.data.page.total}</span><button type="button" disabled={!resource.data.page.has_more} onClick={() => setOffset(offset + limit)}>Next calendar page</button></div>}
+      </section>}
     </ResourceState>
   </>;
 }
+
 export function EventDetailPage() {
   const { organizationId } = useOutletContext(), { eventId } = useParams();
   const resource = useResource(`/api${base(organizationId)}/${encodeURIComponent(eventId)}`);

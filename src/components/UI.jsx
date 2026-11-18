@@ -66,6 +66,14 @@ export function BackLink({ to, children }) {
     </Link>
   );
 }
+export function SkipLink() {
+  return <a className="skip-link" href="#main-content" onClick={(event) => {
+    event.preventDefault();
+    const main = document.getElementById("main-content");
+    main?.focus();
+    main?.scrollIntoView();
+  }}>Skip to main content</a>;
+}
 export function ConfirmDialog({
   title,
   children,
@@ -105,7 +113,18 @@ export function RouteFocus() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.querySelector("main h1")?.focus();
+    const focusHeading = () => {
+      const heading = document.querySelector("main h1");
+      heading?.focus();
+      return Boolean(heading);
+    };
+    // API-backed routes may render a loading state before their heading exists.
+    if (focusHeading()) return;
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    observer.observe(document.getElementById("root"), { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [pathname]);
   return null;
 }
