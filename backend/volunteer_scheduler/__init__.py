@@ -1,8 +1,10 @@
 """Volunteer Scheduler application package."""
 
 from flask import Flask
+from flask_cors import CORS
+from .extensions import db
+from .api import organizations
 
-from .views import auth, coordinator, volunteer, main
 
 def create_app():
     """Create and configure the Flask app."""
@@ -11,12 +13,21 @@ def create_app():
     # Load the deafult setting from volunteer_scheduler/config.py
     app.config.from_object("volunteer_scheduler.config")
 
+    # Connect the db (in config) to this app
+    db.init_app(app)
+
+    # Allow the React frontend to call this api and send cookies
+    CORS (
+        app,
+        orgins=app.config["FRONTEND_ORGINS"],
+        supports_credentials=True,
+    )
+
+    # Adding the routes from api/... to the app
+    app.register_blueprint(organizations.bp)
+
+
     # TODO: Load production overrides settings with app.config.from_envvar(...).
 
-    # Add the routes from views/... to the app
-    app.register_blueprint(auth.bp)
-    app.register_blueprint(coordinator.bp)
-    app.register_blueprint(volunteer.bp)
-    app.register_blueprint(main.bp)
 
     return app
