@@ -2,6 +2,7 @@
 
 from flask import Flask
 from flask_cors import CORS
+
 from .extensions import db
 from .api import organizations
 
@@ -17,9 +18,9 @@ def create_app():
     db.init_app(app)
 
     # Allow the React frontend to call this api and send cookies
-    CORS (
+    CORS(
         app,
-        orgins=app.config["FRONTEND_ORGINS"],
+        origins=app.config["FRONTEND_ORIGINS"],
         supports_credentials=True,
     )
 
@@ -29,5 +30,8 @@ def create_app():
 
     # TODO: Load production overrides settings with app.config.from_envvar(...).
 
+
+    with app.app_context():
+        db.create_all()
 
     return app

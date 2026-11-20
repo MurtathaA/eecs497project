@@ -3,9 +3,8 @@
 import pathlib
 
 # Used to sign session cookies. "dev" is temporary and for local
-# development. Will change this to random value when actually 
+# development. Will change this to random value when actually
 # in production.
-
 SECRET_KEY = "dev"
 
 # Root of the backend folder, used to build file paths
@@ -17,7 +16,7 @@ SQLALCHEMY_DATABASE_URI = (
 )
 
 # Frontend URLs allowed to call the API (for CORS)
-FRONTEND_ORGINS = [
+FRONTEND_ORIGINS = [
     "http://localhost:5173",
     "https://497-volunteer.netlify.app",
 ]
