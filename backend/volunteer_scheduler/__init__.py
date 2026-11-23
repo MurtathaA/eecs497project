@@ -6,6 +6,7 @@ from flask_cors import CORS
 from .extensions import db
 from .api import organizations
 from . import models
+from .errors import register_error_handlers
 
 
 def create_app():
@@ -24,6 +25,9 @@ def create_app():
         origins=app.config["FRONTEND_ORIGINS"],
         supports_credentials=True,
     )
+
+    # 
+    register_error_handlers(app)
 
     # Adding the routes from api/... to the app
     app.register_blueprint(organizations.bp)

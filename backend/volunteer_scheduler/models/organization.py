@@ -18,7 +18,6 @@ class Organization(db.Model):
     time_zone = db.Column(
         db.String(64), 
         nullable=False, 
-        default="America/Detroit",
     )
 
 
@@ -28,12 +27,13 @@ class Organization(db.Model):
     # TODO: Add revision number to detect conflicting edits.
     # TODO: Add relationships to memberships and events once those models exist.
 
-def to_dict(self):
-    """Return this organization as a JSON-friendly dictonary."""
-    return {
-        "id": self.id,
-        "name": self.name,
-        "description": self.description,
-        "created_at": self.created_at.isoformat(),
-        "time_zone": self.time_zone,
-    }
+    def to_dict(self):
+        """Return this organization as a JSON-friendly dictonary."""
+        created_at = self.created_at.replace(tzinfo=timezone.utc)
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "created_at": created_at.isoformat(),
+            "time_zone": self.time_zone,
+        }
