@@ -5,6 +5,7 @@ from flask_cors import CORS
 
 from .extensions import db
 from .api import organizations
+from . import models
 
 
 def create_app():
