@@ -10,6 +10,8 @@ run() {
   curl -s -w "\n-> %{http_code}\n\n" "$@"
 }
 
+
+# POST org tests
 run "Valid org" 201 -X POST "$URL" -H "$JSON" \
   -d '{"name": "Ann Arbor Food Bank", "description": "Weekly pantry", "time_zone": "America/Detroit"}'
 run "No description" 201 -X POST "$URL" -H "$JSON" \
@@ -34,3 +36,31 @@ run "No body" 400 -X POST "$URL"
 run "Body is a list" 400 -X POST "$URL" -H "$JSON" -d '[1, 2, 3]'
 run "Typo URL" 404 "http://localhost:8000/api/organisations/"
 run "Wrong method" 405 -X DELETE "$URL"
+
+# GET all orgs
+run "List organizations" 200 "$URL"
+
+# GET an org test
+# assumptions: org w/ id 1 exists, org w/ id 9999 doesn't exists
+run "Get existing org" 200 "${URL}1"
+run "Get non-existing org" 404 "${URL}9999"
+run "Get non-number ID" 404 "${URL}abc"
+run "Update non-existing org" 404 "${URL}9999"
+
+# PATCH test, assumptions: org w/ id 1 exists, org w/ id 9999 doesn't exists
+# assumptions: org w/ id 1 exists, org w/ id 9999 doesn't exists
+run "Update name" 200 -X PATCH "${URL}1" -H "$JSON" \
+  -d '{"name": "Renamed Food Bank"}'
+run "Update time zone only" 200 -X PATCH "${URL}1" -H "$JSON" \
+  -d '{"time_zone": "America/Chicago"}'
+run "Clear description" 200 -X PATCH "${URL}1" -H "$JSON" \
+  -d '{"description": null}'
+run "Empty body object" 400 -X PATCH "${URL}1" -H "$JSON" -d '{}'
+run "Only unknown fields" 400 -X PATCH "${URL}1" -H "$JSON" \
+  -d '{"book": "Dune"}'
+run "Blank name" 400 -X PATCH "${URL}1" -H "$JSON" -d '{"name": "   "}'
+run "Invalid time zone" 400 -X PATCH "${URL}1" -H "$JSON" \
+  -d '{"time_zone": "Mars/Base"}'
+run "No body" 400 -X PATCH "${URL}1"
+run "Missing org" 404 -X PATCH "${URL}9999" -H "$JSON" \
+  -d '{"name": "Ghost"}'
