@@ -324,11 +324,59 @@ python -m flask --app backend/volunteer_scheduler auth prune-sessions
 
 The CLI requires trusted shell/database access. It is not a privilege available to
 ordinary authenticated users. Duplicate users/memberships are rejected; the grant
-command does not silently promote or reactivate an existing membership. No bootstrap
-HTTP route, public registration, invitation, or default account is created.
-Organizations must already exist; for local setup an operator can explicitly create
-one in `flask shell` using `Organization(name=..., timezone=...)` and `db.session`.
-This does not import or modify browser data.
+command does not silently promote or reactivate an existing membership. These CLI
+commands remain available for trusted provisioning and credential maintenance. Users
+can also register through the public account form described below, and create their
+own organizations through the authenticated UI. Membership in an existing organization
+still requires an explicit grant. No default account or HTTP administrative route exists.
+
+## Public account registration
+
+`POST /api/auth/register` accepts exactly `display_name`, `email`, `password`, and
+`password_confirmation` as a JSON object. Name and email are trimmed, email is normalized
+to lowercase ASCII, and passwords are preserved exactly. Names allow 1–200 characters;
+emails allow up to 320 characters with basic address syntax validation; passwords require
+12–128 characters and an exact confirmation. Unknown fields (including IDs, roles, account
+status, membership, profile grants, or hashes) are rejected. The endpoint requires the
+same CSRF token and same-origin checks as login. Bodies are limited to 16 KiB before CSRF
+processing. Already authenticated users must sign out before registering another account.
+
+Successful registration returns HTTP 201 with the same `{user: ...}` DTO as login and
+`Location: /api/auth/me`. `User.set_password` applies the existing salted scrypt policy.
+The account and revocable session commit together, and the existing session lifecycle
+clears pre-login state and rotates the CSRF secret. The API client discards its old token
+before the next mutation. Neither password field nor the password hash is serialized or
+stored in browser storage. HTTP 422 returns field validation errors, 409 `email_exists`
+returns a duplicate-email error, and 429 includes Retry-After. The database's existing
+`uq_users_email` constraint handles concurrent duplicate requests without changing existing
+accounts, including inactive and legacy accounts.
+
+The UI at `/#/register` provides password visibility, confirmation, field errors, and a
+login link. After registration it opens `/#/organizations`, where an empty workspace
+welcomes the user and offers to create their first organization. Only that creation
+grants a coordinator membership, scoped to the new organization. Registration itself
+creates no memberships, profile grants, volunteer records, or system privileges; matching
+contact/profile emails have no effect on access.
+
+No schema change or new migration is required. If the installation is behind the current
+schema, apply the existing non-destructive migrations before starting the backend:
+
+```sh
+.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade
+npm run build
+```
+
+Restart/deploy the backend and serve the rebuilt frontend using the existing deployment
+procedure. `REGISTRATION_RATE_LIMIT='5 per minute;20 per hour'` is optional; the existing
+Redis configuration and trusted proxy boundary apply. Invitations, email verification,
+and password recovery remain separate future features.
+
+Tests cover successful and concurrent registration, normalized duplicates, required and
+invalid fields, confirmation, hashing, automatic login/session rotation, atomic rollback,
+logout and login with persisted credentials, organization management, cross-user resource
+isolation, privilege-field rejection, CSRF/Origin checks, size limits, and abuse throttling.
+Run `python -m pytest backend/tests`, `npm test`, `npm run test:e2e`, `npm run build`, and
+`git diff --check`. No command in the test suites opens the developer database.
 
 ## Session and CSRF design
 
@@ -454,7 +502,7 @@ The React login screen is now available at `/#/login`; authenticated organizatio
 discovery uses `/#/organizations` and each workspace shows real membership details.
 The coordinator prototype is isolated at `/#/demo` on the development server only.
 
-Deferred: public registration, invitation delivery, password-recovery emails,
+Deferred: invitation delivery, password-recovery emails,
 email verification, MFA, membership/profile grant administration APIs, organization/event deletion,
 and database-backed scheduling/browser-data import. There is no security audit trail yet; production deployment still needs operational
 monitoring. Login rate limiting is now implemented as described below.
@@ -466,7 +514,7 @@ The CSRF and cookie defaults follow the maintained
 [Flask-WTF CSRF documentation](https://flask-wtf.readthedocs.io/en/1.2.x/csrf/) and
 [Flask security guidance](https://flask.palletsprojects.com/en/stable/web-security/).
 
-## React workspace development and login throttling
+## React workspace development and authentication throttling
 
 From the repository root in WSL:
 
@@ -474,45 +522,29 @@ From the repository root in WSL:
 source .venv/bin/activate
 python -m pip install -r backend/requirements-dev.txt
 python -m flask --app backend/volunteer_scheduler db upgrade
-python -m flask --app backend/volunteer_scheduler auth create-user --email coordinator@example.org --display-name 'Coordinator'
-python -m flask --app backend/volunteer_scheduler shell
-```
-
-In the shell, explicitly create an organization if needed (browser demo records
-are not copied), then note its ID:
-
-```python
-from volunteer_scheduler.extensions import db
-from volunteer_scheduler.models import Organization
-organization = Organization(name='My Organization', timezone='America/New_York')
-db.session.add(organization)
-db.session.commit()
-print(organization.id)
-```
-
-After exiting the shell:
-
-```sh
-python -m flask --app backend/volunteer_scheduler auth grant-coordinator --email coordinator@example.org --organization-id ORGANIZATION_ID
 python -m flask --app backend/volunteer_scheduler run --host 127.0.0.1 --port 5000
 # Separate terminal, repository root:
 npm run dev
 ```
 
-Open `http://localhost:5173/#/login`. The workspace lists only active database
-memberships; no localStorage records are shown. Users may also create organizations. Login preserves an intended
+Open `http://localhost:5173/#/login` and choose **Create Account**, or sign in with an
+existing account. A new account sees a welcome screen with **Create your first organization**.
+No CLI provisioning is required. The workspace lists only active database
+memberships; no localStorage records are shown. Login preserves an intended
 workspace destination, restores the server session across refresh, and reports
 network outages separately from unauthorized access. Logout waits for the server
 before clearing authenticated state. The Vite development-only demo is at
 `/#/demo`; it is absent in production builds and never serves authenticated data.
 
-Flask-Limiter now limits every CSRF-valid login attempt (including successes and
+Flask-Limiter now limits every CSRF-valid login or registration attempt (including successes and
 malformed input) by `request.remote_addr`, independent of email/account existence.
-CSRF runs first and is not exempted. Limits return JSON HTTP 429 with Retry-After.
+Login and registration have separate counters. CSRF runs first and is not exempted.
+Limits return JSON HTTP 429 with Retry-After.
 
 | Setting | Development default | Production requirement |
 | --- | --- | --- |
 | `LOGIN_RATE_LIMIT` | `10 per minute;100 per hour` | Valid positive limits |
+| `REGISTRATION_RATE_LIMIT` | `5 per minute;20 per hour` | Valid positive limits; same shared store as login |
 | `RATELIMIT_STORAGE_URI` | `memory://` | Explicit `redis://...` or `rediss://...` shared by all workers |
 | `API_PROXY_TARGET` (Vite only) | `http://127.0.0.1:5000` | Development/test override only; deployed `/api` routing belongs to the web server |
 
@@ -620,7 +652,7 @@ isolated accounts for management, volunteer access, and two-coordinator contenti
 the existing local demo scheduling tests still run. No developer credentials or
 existing databases are used.
 
-Remaining scope: no deletion/archival policy, membership administration, registration,
+Remaining scope: no deletion/archival policy, membership administration,
 event deletion, scheduling service, or browser-data import. Production Redis
 requirements still apply. Live PostgreSQL/Redis remain unverified. The next milestone
 can extend this service/validation/conditional-update pattern to availability
@@ -742,8 +774,8 @@ records with foreign keys enabled. Existing records require no creation key. Dow
 refuses populated rosters. Fresh upgrade, populated upgrade, schema drift, permission,
 idempotency, and simultaneous conditional-write cases are tested on isolated databases.
 
-The browser backend uses temporary data and random passwords. Its login quota is raised
-to 100/minute for parallel regression tests, with authentication, CSRF, and rate limiting
+The browser backend uses temporary data and random passwords. Its login and registration
+quotas are raised to 100/minute for parallel regression tests, with authentication, CSRF, and rate limiting
 still enabled; development/production defaults are unchanged. Tests cover real household
 creation with two individuals, editing, contact removal, filtering, deactivation/reload,
 cross-organization rejection, and stale-edit recovery, alongside the existing demo suite.
@@ -751,8 +783,8 @@ cross-organization rejection, and stale-edit recovery, alongside the existing de
 The localStorage demo, its scheduling algorithm, and stored browser records are unchanged.
 Compared with that prototype, the database profile allows a missing contact and currently
 supports separate availability, qualifications, groups, and assignment persistence as
-described below. Preferred roles remain deferred. No permanent profile deletion, public
-registration, household login, or self-service delegation is implemented. Live PostgreSQL/Redis
+described below. Preferred roles remain deferred. No permanent profile deletion,
+household login, or self-service delegation is implemented. Live PostgreSQL/Redis
 remain unverified. Generation, publication, and volunteer self-service remain later milestones.
 
 ## Database-backed events and staffing roles
@@ -1522,8 +1554,8 @@ coordinator review/publication, confirmed visibility and revocation with isolate
 Run all five standard commands: `python -m pytest backend/tests`, `npm test`,
 `npm run test:e2e`, `npm run build`, and `git diff --check`. Fresh migration/metadata checks,
 a populated 0008-to-0009 upgrade, SQLite foreign keys, and PostgreSQL DDL compilation are tested.
-Live PostgreSQL concurrency and Redis remain unverified. Large roster optimization, public
-registration/invitations, password recovery, independent qualification verification, notification
+Live PostgreSQL concurrency and Redis remain unverified. Large roster optimization,
+invitations, password recovery, independent qualification verification, notification
 delivery and broad reporting remain outside this MVP. Recommended next: operational PostgreSQL
 validation and deployment/account-recovery planning before onboarding real volunteer groups.
 

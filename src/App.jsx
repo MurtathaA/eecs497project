@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
+import Register from "./auth/Register.jsx";
 import { GroupDirectory, GroupDetail, GroupEditor, SchedulingReadiness } from "./pages/SchedulingManagement.jsx";
 import { VolunteerPortal } from "./pages/VolunteerPortal.jsx";
 import { QualificationCatalog, QualificationEditor, VolunteerReadiness, EligibilityPreview } from "./pages/ReadinessManagement.jsx";
@@ -39,6 +40,7 @@ function Login() {
       <Field label="Password" required><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={busy} /></Field>
       <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
     </form>
+    <p>New to Volunteer Desk? <Link className="button" to="/register">Create Account</Link></p>
   </section>}</SessionGate>;
 }
 function PlannedFeature({ title, description }) {
@@ -50,6 +52,7 @@ export default function App() {
     <Routes>
       <Route element={<EntryFrame />}>
         <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/organizations" element={<Organizations />} />
           <Route path="/organizations/new" element={<OrganizationCreate />} />

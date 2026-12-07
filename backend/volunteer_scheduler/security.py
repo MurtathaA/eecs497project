@@ -37,6 +37,9 @@ def init_security(app):
     def check_request_origin():
         if not request.path.startswith("/api/") or request.method in SAFE_METHODS:
             return
+        if request.path == "/api/auth/register":
+            # Set this before Flask-WTF can inspect/read the request body.
+            request.max_content_length = 16 * 1024
         # Browsers cannot forge Origin/Referer. A synchronizer token is still required.
         expected = _origin(request.host_url)
         origin = request.headers.get("Origin")

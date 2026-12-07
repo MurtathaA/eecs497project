@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Start Flask as described in [backend/README.md](backend/README.md), then open **http://localhost:5173/#/login**. Sign in with a CLI-provisioned user to discover database organizations and enter an organization workspace with coordinator management.
+Start Flask as described in [backend/README.md](backend/README.md), then open **http://localhost:5173/#/login**. Choose **Create Account** to register with your name, email, password, and password confirmation. Registration signs you in automatically. Create your first organization from the welcome screen to enter its coordinator dashboard. Existing users can continue signing in normally.
 
 The preserved prototype is available only on the Vite development server at **http://localhost:5173/#/demo**. Its localStorage key, fictional records, and coordinator workflows are unchanged. It is disabled in production builds. For a production build and local preview:
 
@@ -315,8 +315,30 @@ saved drafts stale without removing published commitments.
 Apply **0009_portal** using `python -m flask --app backend/volunteer_scheduler db upgrade`.
 The migration preserves existing grants, drafts and published assignments. See the
 [portal setup, API and walkthrough](backend/README.md#volunteer-portal-mvp-0009) for creating
-operator-provisioned volunteer accounts and linking profiles. No registration, invitations,
+volunteer accounts and linking profiles. No invitations,
 password recovery, signup guarantees, email or SMS delivery is implemented.
+
+## Self-service account registration
+
+The login page links to `/#/register`. Registration uses the existing database's unique,
+normalized email identities, scrypt password hashing, CSRF protection, and revocable sessions.
+Passwords require 12–128 characters and an exact confirmation; the form includes a password
+visibility checkbox and accessible validation errors. New accounts have no organization or
+profile access. Creating an organization grants coordinator access to that new organization
+only. Joining existing organizations and accessing volunteer profiles still require explicit
+grants; matching contact details never grant access.
+
+No new migration is needed: the existing `users` email constraint and `auth_sessions` table
+already support registration. For a database behind the current schema, run
+`.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade`, then restart the
+backend and rebuild the frontend with `npm run build`. Existing data is preserved.
+`REGISTRATION_RATE_LIMIT` defaults to `5 per minute;20 per hour` per client IP, using the
+existing rate-limit store (shared Redis is already required in production).
+
+Registration coverage lives in `backend/tests/test_registration.py`,
+`backend/tests/test_rate_limits.py`, `tests/api.test.js`, and
+`tests/browser/registration.spec.js`. Run the standard backend, Node, browser, and build
+commands documented above. All backend and browser tests use isolated databases.
 
 ## Full-stack Render deployment
 

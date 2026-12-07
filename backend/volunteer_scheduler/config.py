@@ -46,6 +46,7 @@ def load_config():
         "WTF_CSRF_HEADERS": ["X-CSRFToken"],
         "TRUSTED_HOSTS": [host.strip() for host in hosts.split(",") if host.strip()] or None,
         "LOGIN_RATE_LIMIT": os.environ.get("LOGIN_RATE_LIMIT", "10 per minute;100 per hour"),
+        "REGISTRATION_RATE_LIMIT": os.environ.get("REGISTRATION_RATE_LIMIT", "5 per minute;20 per hour"),
         "RATELIMIT_STORAGE_URI": os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
         "RATELIMIT_HEADERS_ENABLED": True,
         "RATELIMIT_SWALLOW_ERRORS": False,
@@ -57,9 +58,10 @@ def load_config():
 def validate_config(app):
     if app.config["APP_ENV"] not in {"development", "testing", "production"}:
         raise ValueError("APP_ENV must be development, testing, or production")
-    login_limits = parse_many(app.config["LOGIN_RATE_LIMIT"])
-    if not login_limits or any(limit.amount <= 0 for limit in login_limits):
-        raise ValueError("LOGIN_RATE_LIMIT must define a positive authentication limit")
+    for setting in ("LOGIN_RATE_LIMIT", "REGISTRATION_RATE_LIMIT"):
+        auth_limits = parse_many(app.config[setting])
+        if not auth_limits or any(limit.amount <= 0 for limit in auth_limits):
+            raise ValueError(f"{setting} must define a positive authentication limit")
     if app.config["APP_ENV"] == "production":
         secret = app.config.get("SECRET_KEY")
         if not isinstance(secret, (str, bytes)) or len(secret) < 32:

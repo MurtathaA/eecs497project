@@ -32,7 +32,12 @@ export function AuthProvider({ children }) {
     generation.current += 1;
     setState({ status: "anonymous", user: null });
   }
-  return <Context.Provider value={{ ...state, client, restore, login, logout }}>{children}</Context.Provider>;
+  async function register(fields) {
+    const { user } = await client.register(fields);
+    generation.current += 1;
+    setState({ status: "authenticated", user });
+  }
+  return <Context.Provider value={{ ...state, client, restore, login, logout, register }}>{children}</Context.Provider>;
 }
 export const useAuth = () => useContext(Context);
 export function SessionGate({ children }) {

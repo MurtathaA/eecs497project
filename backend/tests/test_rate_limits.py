@@ -40,6 +40,31 @@ def test_zero_authentication_limit_is_rejected():
         create_app({'TESTING': True, 'LOGIN_RATE_LIMIT': '0 per minute'})
 
 
+def test_registration_limits_cover_all_attempts_and_are_independent_of_login(app):
+    app.config['REGISTRATION_RATE_LIMIT'] = '2 per minute'
+    client = app.test_client()
+    for _ in range(3):
+        assert client.post('/api/auth/register', json={}).status_code == 403
+    token = client.get('/api/auth/csrf').json['csrf_token']
+    headers = {'X-CSRFToken': token}
+    for _ in range(2):
+        assert client.post('/api/auth/register', json={}, headers=headers).status_code == 422
+    result = client.post('/api/auth/register', json={}, headers=headers)
+    assert result.status_code == 429 and result.json['error'] == 'too_many_requests'
+    assert 'Retry-After' in result.headers
+    # Account/email and untrusted forwarding headers cannot bypass an IP's limit.
+    assert client.post('/api/auth/register', json={'email': 'another@example.org'},
+                       headers={**headers, 'X-Forwarded-For': '192.0.2.10'}).status_code == 429
+    assert client.post('/api/auth/register', json={}, headers=headers,
+                       environ_overrides={'REMOTE_ADDR': '192.0.2.10'}).status_code == 422
+    assert client.post('/api/auth/login', json={}, headers=headers).status_code == 400
+
+
+def test_zero_registration_limit_is_rejected():
+    with pytest.raises(ValueError, match='REGISTRATION_RATE_LIMIT.*positive'):
+        create_app({'TESTING': True, 'REGISTRATION_RATE_LIMIT': '0 per minute'})
+
+
 def test_failed_credentials_and_successes_share_the_same_counter(app):
     from volunteer_scheduler.extensions import db
     from volunteer_scheduler.models import User

@@ -126,6 +126,7 @@ target on its actual public HTTPS endpoint and repeat the cookie/CSRF smoke chec
 | API `TRUSTED_HOSTS` | Optional comma-separated exact hostnames | If overridden, include API hostname and PUBLIC_ORIGIN hostname |
 | API `PORT` | Render default | Gunicorn binds `0.0.0.0:$PORT` (fallback 10000) |
 | API `LOGIN_RATE_LIMIT` | Optional; default `10 per minute;100 per hour` | Shared Redis counters, no outage fallback |
+| API `REGISTRATION_RATE_LIMIT` | Optional; default `5 per minute;20 per hour` | Separate registration counters in the same shared Redis store |
 
 No `VITE_*` secret or frontend API URL is needed. Browser bundles expose build-time variables,
 so never put a database/Redis URL or SECRET_KEY into the frontend environment. The application
@@ -171,6 +172,12 @@ append `sslmode=require` to the external URL if absent, preserving any existing 
 
 ## Initial coordinator without a paid Render shell
 
+For a new organization, users can now choose **Create Account** on the login page and
+then **Create your first organization**. That flow requires no operator provisioning.
+The CLI procedure below remains available for trusted account maintenance and explicit
+access grants to existing organizations. Registration requires no new database migration;
+deploy the updated backend and rebuilt frontend using the existing startup procedure.
+
 Use the [first Render coordinator runbook](first-render-coordinator.md). It provides the
 exact temporary local environment, hidden external PostgreSQL URL entry with TLS, mandatory
 host/port/database confirmation before connection, read-only migration verification, and
@@ -179,8 +186,8 @@ No live database is accessed until you explicitly run and confirm a provisioning
 
 The local CLI needs neither Render's signing key nor its private Redis credentials. A free
 Render service has no shell or one-off jobs; trusted local provisioning needs only temporary
-external database access limited to the operator's IP. Remove that access afterward. No
-registration/admin endpoint is introduced, and no deployment or data reset is required.
+external database access limited to the operator's IP. Remove that access afterward. The
+CLI adds no administrative HTTP endpoint and does not reset data.
 
 For later manual migrations, use a separately reviewed operator procedure and matching
 checkout. Account provisioning never upgrades/stamps a mismatched database automatically.

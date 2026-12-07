@@ -19,7 +19,7 @@ export function Organizations() {
   return <>
     <PageHeading eyebrow="YOUR WORKSPACE" title="Your organizations" actions={<Link className="button primary" to="/organizations/new">Create organization</Link>}>Select the community you're coordinating, or create a new organization.</PageHeading>
     <ResourceState resource={resource}>
-      {resource.data?.organizations.length === 0 ? <section className="panel"><h2>No organization memberships</h2><p>Create an organization or ask a coordinator to arrange membership.</p></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}>
+      {resource.data?.organizations.length === 0 ? <section className="panel"><h2>Welcome to Volunteer Desk</h2><p>No organization memberships yet. Create your first organization to start coordinating volunteers, or ask a coordinator to arrange membership.</p><Link className="button primary" to="/organizations/new">Create your first organization</Link></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}>
         <div className="card-top"><span className="organization-monogram" aria-hidden="true">{org.name.slice(0, 1).toUpperCase()}</span><span className="badge">Organization</span></div>
         <h2>{org.name}</h2><p>{org.description || "Your volunteer coordination workspace."}</p>
         <dl className="organization-meta"><div><dt>Location</dt><dd>{org.location || "Not provided"}</dd></div><div><dt>Timezone</dt><dd>{org.timezone || "Not provided"}</dd></div></dl>

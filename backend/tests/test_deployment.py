@@ -86,7 +86,8 @@ def test_startup_migrates_once_before_gunicorn_and_aborts_on_failure(tmp_path,ex
     assert log.read_text().splitlines()==(['migration','gunicorn'] if exit_code==0 else ['migration'])
 
 
-def test_redis_outage_blocks_login_without_memory_fallback(monkeypatch):
+@pytest.mark.parametrize('path', ['/api/auth/login', '/api/auth/register'])
+def test_redis_outage_blocks_authentication_without_memory_fallback(monkeypatch, path):
     app=create_app({'TESTING':True,**production_config()})
     app.config['TESTING']=False
     with app.app_context():
@@ -95,7 +96,7 @@ def test_redis_outage_blocks_login_without_memory_fallback(monkeypatch):
     client=app.test_client()
     headers={'X-Forwarded-Proto':'https','Origin':'https://desk.example.test','Referer':'https://desk.example.test/'}
     token=client.get('/api/auth/csrf',base_url='http://api.example.test',headers=headers).json['csrf_token']
-    response=client.post('/api/auth/login',base_url='http://api.example.test',headers={**headers,'X-CSRFToken':token},json={'email':'test@example.invalid','password':'test-only-password'})
+    response=client.post(path,base_url='http://api.example.test',headers={**headers,'X-CSRFToken':token},json={'email':'test@example.invalid','password':'test-only-password'})
     assert response.status_code==500
     assert response.json=={'error':'internal_server_error','message':'An unexpected error occurred.'}
     assert app.config['RATELIMIT_SWALLOW_ERRORS'] is False

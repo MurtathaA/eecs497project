@@ -1,4 +1,4 @@
-"""Same-origin session authentication; there is no public registration route."""
+"""Same-origin registration and session authentication."""
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
@@ -8,6 +8,7 @@ from ..extensions import limiter
 from ..security import APIError
 from ..services.authentication import end_session, public_user, start_session, verify_credentials
 from ..services.authorization import require_authenticated
+from ..services.registration import register_account
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -15,6 +16,18 @@ bp = Blueprint("auth", __name__, url_prefix="/auth")
 @bp.get("/csrf")
 def csrf_token():
     return jsonify(csrf_token=generate_csrf())
+
+
+@bp.post("/register")
+@limiter.limit(lambda: current_app.config["REGISTRATION_RATE_LIMIT"])
+def register():
+    if current_user.is_authenticated:
+        raise APIError(409, "already_authenticated", "Sign out before creating another account.")
+    user = register_account(request.get_json(silent=True))
+    response = jsonify(user=public_user(user))
+    response.status_code = 201
+    response.headers["Location"] = "/api/auth/me"
+    return response
 
 
 @bp.post("/login")

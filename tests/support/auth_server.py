@@ -13,7 +13,8 @@ from volunteer_scheduler.models import Organization, OrganizationMembership, Use
 with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary:
     password = os.environ['VD_E2E_PASSWORD']
     app = create_app({'SQLALCHEMY_DATABASE_URI': f'sqlite:///{temporary}/browser.sqlite3',
-                      'LOGIN_RATE_LIMIT': '100 per minute', 'SECRET_KEY': secrets.token_urlsafe(48)})
+                      'LOGIN_RATE_LIMIT': '100 per minute', 'REGISTRATION_RATE_LIMIT': '100 per minute',
+                      'SECRET_KEY': secrets.token_urlsafe(48)})
     result = app.test_cli_runner().invoke(args=['db', 'upgrade'])
     if result.exit_code:
         raise RuntimeError(result.output)

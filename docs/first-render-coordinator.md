@@ -1,7 +1,9 @@
 # Provision the first Render coordinator from your local terminal
 
-This workflow uses the existing trusted Flask CLI against Render PostgreSQL over TLS.
-It adds no public registration/admin endpoint and requires no paid Render shell or job.
+New users can choose **Create Account** on the login page and create their own organization
+without this procedure. This optional operator workflow uses the trusted Flask CLI against
+Render PostgreSQL over TLS for account maintenance and existing-organization grants.
+It adds no administrative HTTP endpoint and requires no paid Render shell or job.
 **Nothing in this guide has been run against the hosted database by the coding agent.**
 You explicitly authorize each connection/write by running the commands yourself.
 
@@ -146,7 +148,7 @@ case deliberately; neither branch runs automatically:
 [the deployed frontend](https://volunteer-desk-frontend.onrender.com/#/login). An empty
 organization list is expected. Use the existing authenticated **Create organization** UI.
 That operation atomically makes the signed-in creator the new organization's coordinator.
-This is not public user registration and requires the account you just provisioned.
+The same organization creation flow is available to accounts created through public registration.
 
 **An organization already exists:** obtain its exact existing UUID from your trusted
 organization records/operator; do not guess. In the same temporary terminal, run:

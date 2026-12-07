@@ -87,7 +87,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
       method, headers: requestHeaders,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    if (method === "POST" && ["/api/auth/login", "/api/auth/logout"].includes(parsed.pathname)) {
+    if (method === "POST" && ["/api/auth/login", "/api/auth/register", "/api/auth/logout"].includes(parsed.pathname)) {
       csrfToken = null; // Authentication changes rotate the session CSRF secret.
     }
     return data;
@@ -97,6 +97,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
     request,
     getCsrfToken,
     login: (email, password) => request("/api/auth/login", { method: "POST", body: { email, password } }),
+    register: (fields) => request("/api/auth/register", { method: "POST", body: fields }),
     logout: () => request("/api/auth/logout", { method: "POST" }),
     currentUser: () => request("/api/auth/me"),
   };

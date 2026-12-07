@@ -41,6 +41,23 @@ test("login and logout fetch newly rotated tokens", async () => {
   assert.deepEqual(tokens, ["token-1", "token-2", "token-3"]);
 });
 
+test("registration sends confirmation and rotates CSRF before creating an organization", async () => {
+  const calls = [];
+  let count = 0;
+  const client = createApiClient({ fetchImpl: async (path, options) => {
+    calls.push({ path, options });
+    if (path.endsWith('/csrf')) return json({ csrf_token: `token-${++count}` });
+    return json({ user: { id: 'new' } }, 201);
+  } });
+  const fields = { display_name: 'New User', email: 'new@example.org', password: 'A test passphrase', password_confirmation: 'A test passphrase' };
+  assert.deepEqual(await client.register(fields), { user: { id: 'new' } });
+  await client.request('/api/organizations', { method: 'POST', body: { name: 'First', timezone: 'UTC' } });
+  assert.deepEqual(calls.map((call) => call.path), ['/api/auth/csrf', '/api/auth/register', '/api/auth/csrf', '/api/organizations']);
+  assert.deepEqual(JSON.parse(calls[1].options.body), fields);
+  assert.equal(calls[1].options.headers.get('X-CSRFToken'), 'token-1');
+  assert.equal(calls[3].options.headers.get('X-CSRFToken'), 'token-2');
+});
+
 test("concurrent unsafe requests share one CSRF retrieval", async () => {
   let count = 0;
   const client = createApiClient({ fetchImpl: async (path) => {
