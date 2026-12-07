@@ -14,6 +14,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
   const safeMethods = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
 
   async function send(path, options) {
+    const { responseType, ...fetchOptions } = options;
     if (typeof path !== "string" || !path.startsWith("/api/")) {
       throw new TypeError("API requests must use a same-origin /api/ path.");
     }
@@ -24,7 +25,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
     let response;
     try {
       response = await fetchImpl(path, {
-        ...options,
+        ...fetchOptions,
         credentials: "same-origin",
         mode: "same-origin",
         cache: "no-store",
@@ -32,6 +33,14 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
       });
     } catch {
       throw new ApiError(0, "network_error", "Unable to reach the API.");
+    }
+    if (response.ok && responseType === "blob") {
+      if (!response.headers.get("Content-Type")?.startsWith("text/csv")) {
+        throw new ApiError(response.status, "invalid_response", "The service did not return a CSV report.");
+      }
+      const supplied = /filename="([^"]+)"/i.exec(response.headers.get("Content-Disposition") || "")?.[1] || "report.csv";
+      const filename = supplied.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9_.-]/g, "_") || "report.csv";
+      return { blob: await response.blob(), filename };
     }
     let data = null;
     if (response.status !== 204) {
@@ -71,7 +80,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
     return csrfPending;
   }
 
-  async function request(path, { method = "GET", body, headers = {} } = {}) {
+  async function request(path, { method = "GET", body, headers = {}, responseType } = {}) {
     // Validate before fetching a token, including for unsafe external paths.
     const parsed = new URL(path, "http://api.local");
     if (typeof path !== "string" || !path.startsWith("/api/")
@@ -80,11 +89,11 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
     }
     method = method.toUpperCase();
     const requestHeaders = new Headers(headers);
-    requestHeaders.set("Accept", "application/json");
+    requestHeaders.set("Accept", responseType === "blob" ? "text/csv" : "application/json");
     if (!safeMethods.has(method)) requestHeaders.set("X-CSRFToken", await getCsrfToken());
     if (body !== undefined) requestHeaders.set("Content-Type", "application/json");
     const data = await send(path, {
-      method, headers: requestHeaders,
+      method, headers: requestHeaders, responseType,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (method === "POST" && ["/api/auth/login", "/api/auth/register", "/api/auth/logout"].includes(parsed.pathname)) {
@@ -95,6 +104,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, onUnauthorized }
 
   return {
     request,
+    download: (path) => request(path, { responseType: "blob" }),
     getCsrfToken,
     login: (email, password) => request("/api/auth/login", { method: "POST", body: { email, password } }),
     register: (fields) => request("/api/auth/register", { method: "POST", body: fields }),

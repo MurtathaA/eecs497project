@@ -2,6 +2,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApiError, createApiClient } from "../src/api/client.js";
 
+test('CSV downloads preserve same-origin authentication and return a safe filename', async () => {
+  const calls=[];
+  const client=createApiClient({fetchImpl:async(path,options)=>{
+    calls.push({path,options});
+    return new Response('\ufeffHeading\r\nValue\r\n',{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="../filtered-report.csv"'}});
+  }});
+  const result=await client.download('/api/organizations/a/reports/events/export.csv?period=7');
+  assert.equal(result.filename,'filtered-report.csv');
+  assert.match(await result.blob.text(),/Heading/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].options.credentials,'same-origin');
+  assert.equal(calls[0].options.redirect,'error');
+  assert.equal(calls[0].options.headers.get('Accept'),'text/csv');
+  assert.equal(calls[0].options.headers.has('X-CSRFToken'),false);
+  await assert.rejects(client.download('https://evil.invalid/export.csv'),TypeError);
+  assert.equal(calls.length,1);
+});
+
+test('download authorization failures keep the existing typed error and session handling', async () => {
+  let expired=false;
+  const client=createApiClient({onUnauthorized:()=>{expired=true;},fetchImpl:async()=>new Response(JSON.stringify({error:'authentication_required',message:'Authentication required.'}),{status:401})});
+  await assert.rejects(client.download('/api/reports/export.csv'),{status:401,code:'authentication_required'});
+  assert.equal(expired,true);
+});
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json" },
 });

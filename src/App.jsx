@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
 import Register from "./auth/Register.jsx";
 import Notifications from "./pages/Notifications.jsx";
+import Reports from "./pages/Reports.jsx";
 import { GroupDirectory, GroupDetail, GroupEditor, SchedulingReadiness } from "./pages/SchedulingManagement.jsx";
 import { VolunteerPortal } from "./pages/VolunteerPortal.jsx";
 import { QualificationCatalog, QualificationEditor, VolunteerReadiness, EligibilityPreview } from "./pages/ReadinessManagement.jsx";
@@ -44,9 +45,6 @@ function Login() {
     <p>New to Volunteer Desk? <Link className="button" to="/register">Create Account</Link></p>
   </section>}</SessionGate>;
 }
-function PlannedFeature({ title, description }) {
-  return <><PageHeading eyebrow="FUTURE WORKFLOW" title={title}>{description}</PageHeading><section className="panel coming-soon"><span className="badge">Planned feature</span><h2>Not available yet</h2><p>This area is reserved for a future iteration. Existing volunteer, event, scheduling, and organization tools are available through the navigation.</p></section></>;
-}
 
 export default function App() {
   return <AuthProvider>
@@ -66,7 +64,7 @@ export default function App() {
           <Route path="portal" element={<VolunteerPortal />} />
           <Route element={<RosterLayout />}>
             <Route path="notifications" element={<Notifications />} />
-            <Route path="reports" element={<PlannedFeature title="Reports" description="Organization-wide reports and statistics are planned for a later iteration." />} />
+            <Route path="reports" element={<Reports />} />
             <Route path="groups" element={<GroupDirectory />} />
             <Route path="groups/new" element={<GroupEditor />} />
             <Route path="groups/:groupId" element={<GroupDetail />} />

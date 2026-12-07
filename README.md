@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, scheduling, and notification management. Notification drafts, personalized previews, templates, delivery history, SMTP email, Twilio SMS, and a safe default simulation mode are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
+Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, scheduling, notification, and reporting workflows. Reports derive statistics from saved organization data, support filtered CSV exports and browser printing, and distinguish assignments from attendance. Notification drafts, personalized previews, templates, delivery history, SMTP email, Twilio SMS, and a safe default simulation mode are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
 
 The authenticated workspace now restores the Stage 2 sidebar, organization switcher,
 dashboard, event list/calendar, volunteer directory, and grayscale styling around
@@ -387,6 +387,49 @@ described in the [notification configuration and API guide](backend/README.md#no
 Unconfigured channels remain clearly labeled simulations. Render's free tier blocks standard SMTP
 ports; see the [deployment notes](docs/render-deployment.md#notifications-and-provider-configuration).
 Live providers and hosted PostgreSQL/Redis were not used in automated tests.
+
+## Reports and Statistics
+
+Coordinators can open **Reports** from the existing sidebar. Choose **Overview**, **Events**,
+**Volunteers**, **Fairness**, or **Notifications**. Use Last 7/30/90 days, All time, or an inclusive
+custom date range. Additional controls select events, status, positions, volunteer groups, individual
+volunteers, names, and notification type/channel/current delivery status. Click **Apply report
+filters**; **Reset all filters** clears the selection. Tables support sorting and pagination, and
+event/volunteer links open detailed reports or the existing management pages.
+
+Coverage is filled **current published** staffing slots divided by required slots, including positions
+requiring multiple volunteers. Cancelled events and draft proposals never fill normal coverage.
+Zero required slots gives **N/A**. Event-level coverage uses all published volunteers; volunteer/group
+filters select participation and communication recipients without hiding other filled staffing slots.
+The event table separately shows selected volunteers' contributions. Snapshot cards show current
+volunteer status and upcoming events; the date range selects event/assignment activity by event date.
+
+Participation counts are **assignments, not attendance**. Scheduled hours use current event durations
+and are not actual hours served. Fairness charts describe assignment distribution, current group
+participation, and current availability/qualification matches. Equal counts do not prove fairness.
+Role-request match rates use only requests saved in the assignment's source publication snapshot,
+with an explicit evaluable denominator. Priority credits, attendance, historical eligibility, and
+complete manual-placement/replacement attribution are not tracked and are not fabricated as zero.
+
+Notification reporting separates records created, recipients authorized, channel deliveries, and
+processing attempts. Retries increase attempts without duplicating notification/volunteer recipients.
+Provider acceptance, confirmed delivery, simulation, failure, blocking, cancellation, and uncertainty
+retain their existing meanings. Simulations never count as live acceptance or confirmed delivery.
+Reports read recorded statuses without polling providers, sending messages, or changing operational data.
+
+Use **Download CSV** for the entire filtered table, including rows beyond the visible page. Exports
+include scope/definitions, use UTF-8 for Excel, and protect text against spreadsheet formula injection.
+Use **Print / Save PDF** to load the complete filtered report and open the browser print dialog with
+organization name, report title, applied filters, generation time, tables, and accessible charts.
+
+No new models, migration, or dependencies are required. Reporting uses the existing schema through
+**0010_notifications**. Rebuild with `npm ci && npm run build`, then deploy/restart the updated backend
+and serve the rebuilt frontend. If an installation is behind the existing schema, first run
+`.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade`; no reset/reseed is needed.
+Simulation-only notification installations work without external credentials.
+
+See the [reporting API, metric definitions, limitations, and verification guide](backend/README.md#reports-and-statistics)
+for precise filter/time scopes, safety limits, and test commands.
 
 ## Full-stack Render deployment
 

@@ -48,6 +48,7 @@ def load_config():
         "LOGIN_RATE_LIMIT": os.environ.get("LOGIN_RATE_LIMIT", "10 per minute;100 per hour"),
         "REGISTRATION_RATE_LIMIT": os.environ.get("REGISTRATION_RATE_LIMIT", "5 per minute;20 per hour"),
         "NOTIFICATION_RATE_LIMIT": os.environ.get("NOTIFICATION_RATE_LIMIT", "20 per minute;200 per hour"),
+        "REPORT_RATE_LIMIT": os.environ.get("REPORT_RATE_LIMIT", "30 per minute;300 per hour"),
         "NOTIFICATION_MODE": os.environ.get("NOTIFICATION_MODE", "simulation"),
         "SMTP_HOST": os.environ.get("SMTP_HOST", ""),
         "SMTP_PORT": int(os.environ.get("SMTP_PORT", "587")),
@@ -70,7 +71,7 @@ def load_config():
 def validate_config(app):
     if app.config["APP_ENV"] not in {"development", "testing", "production"}:
         raise ValueError("APP_ENV must be development, testing, or production")
-    for setting in ("LOGIN_RATE_LIMIT", "REGISTRATION_RATE_LIMIT", "NOTIFICATION_RATE_LIMIT"):
+    for setting in ("LOGIN_RATE_LIMIT", "REGISTRATION_RATE_LIMIT", "NOTIFICATION_RATE_LIMIT", "REPORT_RATE_LIMIT"):
         auth_limits = parse_many(app.config[setting])
         if not auth_limits or any(limit.amount <= 0 for limit in auth_limits):
             raise ValueError(f"{setting} must define a positive authentication limit")

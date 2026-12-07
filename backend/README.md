@@ -3,7 +3,8 @@
 Flask serves the authenticated React coordinator application. The development-only
 prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.10 or later** is required (verified with Python 3.12).
 
-Current communications functionality is documented in [Notifications (0010)](#notifications-0010).
+Current communications functionality is documented in [Notifications (0010)](#notifications-0010),
+and read-only analytics in [Reports and Statistics](#reports-and-statistics).
 Earlier milestone sections below retain their historical scope and are superseded by later implementations.
 
 ## Architecture
@@ -19,6 +20,8 @@ Earlier milestone sections below retain their historical scope and are supersede
 - `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, two portal tables, seven notification tables, and shared validation conventions (31 tables total).
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
+- `services/reporting.py`: scoped bulk reads, reusable metrics, filters, detailed reports, and reporting limits.
+- `services/report_exports.py`: full filtered CSV exports, definitions, and formula-injection protection.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
 - `services/readiness.py`: transactional availability/qualification collections and catalog.
 - `services/groups.py`: revisioned required-together membership and decision revocation.
@@ -1568,7 +1571,8 @@ Notifications is a coordinator-only communication workspace in the authenticated
 history, search/sort/status/channel/type/event/date filters, notification and recipient details,
 personalized previews, draft editing/deletion, organization templates, and organization settings.
 Summary counts come from database records; simulated communications never count as sent.
-The separate development-only localStorage prototype is unchanged. Reports remains a planned feature.
+The separate development-only localStorage prototype is unchanged. The authenticated Reports section
+is implemented below and reads these existing communication records without invoking providers.
 
 ### Using notifications
 
@@ -1771,6 +1775,228 @@ blocks, simulation, partial failures, retries, concurrent duplicate sends, inter
 workflow changes/cancellation, reminders/replacements, settings, auth/isolation, preserved migrations,
 and mobile/keyboard/accessibility behavior. Live SMTP/Twilio and live PostgreSQL/Redis operational
 verification require external infrastructure and are not claimed by the local automated suite.
+
+## Reports and Statistics
+
+The coordinator sidebar now opens a read-only reporting workspace with **Overview**, **Events**,
+**Volunteers**, **Fairness**, and **Notifications** sections. It reuses persisted events, staffing
+roles, current published assignments, request snapshots, volunteer/group/readiness records, existing
+group exceptions, and notification records/deliveries/attempts. No reporting tables, sample records,
+materialized copies, new migrations, or new dependencies are introduced. The schema head remains
+`0010_notifications`. The localStorage development prototype and the scheduling/delivery algorithms
+are unchanged.
+
+### Controls and report types
+
+Default scope is **All time**. Last 7/30/90 days include today and the preceding 6/29/89 calendar
+days in the organization's timezone. Custom dates are inclusive at both ends. Click **Apply report
+filters** to update results; CSV and print use the applied filters displayed in the report header.
+Reset clears all report filters. Search event/volunteer names, select an event, event status,
+position, group, volunteer, or volunteer status. Positions belong to an individual event. Group
+search refines picker choices; selecting a group applies the actual reporting filter. Event and
+volunteer searches also apply to report data. Notification controls select subject, type, channel,
+and current delivery status where communication metrics are shown.
+
+- **Overview:** current volunteer totals/status and upcoming-event snapshots; selected-period event,
+  past/cancellation, demand, filled/unfilled, coverage, assignment, unique-volunteer, and scheduled-hour
+  figures; understaffed events; staffing/event/assignment trends.
+- **Events:** searchable/sortable staffing and publication table, including multi-volunteer positions,
+  newer saved drafts, request-match denominators, and selected-cohort contributions. Event details
+  show position staffing, published volunteers/current groups, source run links, preserved change
+  snapshots, group approvals, and related notification activity. Editing remains in the event/scheduling UI.
+- **Volunteers:** assignment counts, distinct events, most recent event through today, future
+  assignments, scheduled hours, current group/status, availability definitions, qualification names,
+  and recorded requests. Individual reports show assignments, current availability/qualifications,
+  communication preference flags, and request details, without exporting contact addresses.
+- **Fairness:** mean/median assignment counts including volunteers with zero assignments, distribution
+  histograms, group participation, current availability/qualification match cohorts, request state
+  summaries, source-snapshot role-request match rates, and recorded published group-separation approvals.
+- **Notifications:** records created, deduplicated recipients, unique volunteers, authorized channel
+  deliveries, attempts, and exact current outcomes; type/channel/status/event breakdowns and activity
+  trends. Links open existing notification details. Empty scopes show real zero counts and N/A ratios.
+
+Listings use server pagination (25 rows by default, maximum 100) and deterministic sort tie-breakers.
+Statistics/charts cover the complete selected cohort, not just the visible table page. CSV and print
+fetch the complete filtered result. Short date ranges use daily activity buckets, longer/all-time
+ranges use monthly buckets. Zero-activity days inside a nonempty short-range series are shown as
+zero; an entirely empty scope has an empty state. Charts have zero-based scales, explicit legends,
+keyboard-focusable value descriptions, and equivalent expandable data tables. Unrelated count series
+use grouped bars; filled/unfilled slots stack to total required staffing.
+
+### Metric definitions and scope
+
+**Coverage:** sum of filled slots / sum of required slots × 100. Each position's filled slots are
+the number of distinct scoped published volunteers, capped at its required count. Unfilled is
+`max(0, required - filled)`. Overall coverage is weighted by slot counts, not an average of event
+percentages. Cancelled events remain visible in cancellation counts/details but contribute no normal
+demand, filled slots, or assignments. Zero demand yields N/A, not 0% or 100%. Draft events can contribute
+demand; draft proposals, superseded proposals, and old published versions never contribute assignments.
+Publication status can still show a published run with zero placements. Coverage measures recorded
+staffing and does not rerun eligibility validation or prove attendance.
+
+**Filter applicability:** date/event/status/position/name filters select staffing scope. Volunteer,
+group, volunteer-name and volunteer-status filters select participation/request/communication cohorts.
+They do not hide other volunteers' filled staffing slots or shrink organization demand. Event-level
+request-match rates likewise use all current published assignments in the selected positions; the
+event table separately reports selected volunteers' assignment contributions. Current group membership
+is used; an archived group's saved member list is explicitly an archived snapshot, not a historical
+membership timeline. Groups with identical names remain distinct by ID.
+
+**Current snapshots versus date activity:** total/active/inactive volunteers and upcoming-event cards
+are current snapshots, subject to applicable entity filters but independent of the date range. An
+upcoming event starts at or after generation time; a past event ended before generation time. A past
+event is not proof of completion or attendance. Event/assignment activity uses organization-local event
+dates. Changing a volunteer to inactive does not erase their recorded assignments from default reports.
+Explicitly filtering active volunteers intentionally narrows participation counts. Current names,
+status, groups, event capacity/times, availability, and qualifications are not reconstructed historically.
+
+**Assignments and hours:** only current `PublishedAssignment` rows count officially. Individuals are
+identified by volunteer ID, not login/contact account. One person cannot be double-counted merely
+because several schedule versions exist. Scheduled hours use the existing event UTC-interval/DST
+rules and current event durations. Actual attendance, completed service, and actual hours are N/A:
+there is no attendance/service ledger. Staffing and assignment trends are current recorded placements
+grouped by event date, not historical snapshots of what coverage used to be.
+
+**Request preference satisfaction:** matching assignments / evaluable assignments. An assignment is
+evaluable only when its source publication input snapshot preserves active role requests for that
+volunteer/event; the assigned role must be among those requested roles to match. Multiple requests
+do not multiply the assignment denominator. Missing snapshots and assignments with no recorded
+requests are excluded, not assumed satisfied or dissatisfied. Later withdrawals/current requests
+do not rewrite the publication snapshot. Example: one matching assignment with recorded preferences
+and two assignments without recorded preferences gives 100% of one evaluable assignment, not 33%.
+
+**Fairness:** the existing generator considers event priority, retaining valid previous placements,
+current workload, group feasibility, and soft request preferences. Reports do not change that order
+or create a fairness score. Mean/median/distribution include zero-assignment volunteers in the chosen
+cohort. Current rule matches reuse the existing pure availability and qualification evaluators; they
+are not historical eligibility, full group/conflict feasibility, or proof that equal counts are fair.
+Unknown availability remains a non-match. At more than 250,000 volunteer/position combinations,
+this extra rule-match analysis shows N/A; narrowing the event or date scope enables it while the
+other assignment metrics remain usable.
+
+**Priority credits and unavailable history:** the backend has no priority-credit ledger, balances,
+settings, or credit history. This is unavailable functionality, not an invented disabled setting or
+a zero balance. Event priority is not a volunteer credit balance. Request rows record requested or
+withdrawn, without a durable accepted/rejected outcome ledger. Reports therefore label current
+matches, pending unmatched, past unmatched, and withdrawals; unmatched does not mean rejected.
+Published group-separation approvals are available, including revocation timestamps. Saved change
+and cancellation contexts from Notifications provide prospective recorded event changes, but not a
+complete manual-placement audit or reliable attribution of a replacement assignment to a message.
+Position filters cannot safely map free-text change snapshots to historical role IDs; those change
+details remain event-level. No unsupported history is fabricated or retroactively seeded.
+
+### Notification reporting semantics
+
+Communication dates use the organization's timezone, converted to half-open UTC bounds from local
+start-of-day through the following day after the inclusive end. Notification-created metrics use
+`Notification.created_at`; recipient/channel counts use `NotificationDelivery.created_at` (authorization);
+attempt counts use `NotificationAttempt.created_at`. A previously created notification may therefore
+appear with in-range delivery/attempt activity while **Created in range** says no. Event-date filters
+do not hide a notification sent today about a future event. Explicit event/status/name filters follow
+the notification's recorded event links independently of event date. Position-level attribution is
+not available on individual message recipients, so position selection does not further narrow messages
+within that event. Type/channel/current-delivery-status filters apply to communication records only.
+
+One **notification recipient** is a `(notification_id, volunteer_id)` pair across email/SMS. Separate
+notifications to the same person are separate notification-recipient pairs; **unique volunteers** counts
+that person once across the report. **Channel deliveries** count email and SMS separately. **Attempts**
+count processing attempts, including explicit simulation; blocked recipients have no provider attempt.
+Retries increase attempts without creating another recipient or improving a unique-recipient rate
+merely through repeated tries. Draft targets are unresolved and have no frozen recipients; recipient
+filters therefore exclude drafts without delivery records.
+
+Outcomes are current for the channel deliveries authorized in the selected range:
+
+- Provider accepted counts only live deliveries currently `accepted`.
+- Confirmed deliveries count only live `delivered` records already confirmed through the existing provider mechanism.
+- Live recipient acceptance rate is unique notification/volunteer pairs with at least one live
+  accepted-or-delivered channel divided by all notification/volunteer pairs with a live authorized channel.
+- Live confirmation rate uses pairs with a confirmed live delivery and the same denominator.
+- Missing live recipients gives N/A. Simulation is excluded from both live denominators and successes.
+- Failed, blocked, pending, sending, uncertain, simulated, and cancelled deliveries remain separate.
+  Cancelled notification records are distinct from individually cancelled channel deliveries.
+
+Type breakdowns count notifications created in range; channel/status breakdowns count deliveries
+authorized in range. Event breakdowns may overlap when one communication explicitly concerns several
+events. Reports read existing records only: they do not invoke adapters, refresh provider statuses,
+send reminders, retry messages, create attempts, or change notification state. Contact addresses,
+message bodies, passwords, provider credentials, and other unnecessary sensitive fields are omitted.
+
+### CSV and printing
+
+**Download CSV** uses all applied filters and current sorting, with descriptive report/range filenames,
+ISO dates, clear column headings, scope/definition metadata, and UTF-8 BOM for spreadsheet applications.
+Overview, event staffing, individual event, volunteer participation/individual volunteer, fairness,
+and notification exports are supported. CSV text cells beginning with spreadsheet formula operators,
+including whitespace/control-character variants, receive a leading apostrophe; csv.writer quotes
+commas/newlines/quotes. Pagination parameters are rejected on export endpoints instead of silently
+exporting only one page. Exports contain names/IDs where needed but no contact addresses or credentials.
+
+**Print / Save PDF** fetches the entire filtered report before opening the browser print dialog.
+The print layout includes organization, title, range, entity filters, generation timestamp, relevant
+statistics, tables, and charts/data tables. It hides navigation and controls, repeats table headings,
+and avoids breaks inside rows/cards. Print-only styles are scoped to the generated report, preserving
+unrelated screens. Browser PDF output requires no server PDF service or extra dependency. Event times
+remain organization-local; timestamp displays include UTC, and the selected day boundaries remain
+organization-local.
+
+### API, security, safety limits, and deployment
+
+All endpoints below use prefix `/api/organizations/<org>/reports`. They require an active coordinator,
+the existing revocable session, and current organization authorization. Unauthenticated users receive
+401, volunteer members 403, and inaccessible organizations/resources 404. Every referenced event,
+position, group, and volunteer is independently scoped. New registration never grants access to any
+other organization. Responses and CSV attachments retain existing no-store/nosniff security headers.
+
+| GET path | Result |
+| --- | --- |
+| `/options` | Bounded scoped event/volunteer/group lookups, selected-event positions, notification types |
+| `/overview`, `/events`, `/volunteers`, `/fairness`, `/notifications` | Full-cohort summaries/charts and paginated table rows |
+| `/events/<event>`, `/volunteers/<volunteer>` | Scoped individual reports with existing management links |
+| `/<report>/export.csv`, `/events/<event>/export.csv`, `/volunteers/<volunteer>/export.csv` | Complete filtered CSV download |
+| `/<report>/print`, `/events/<event>/print`, `/volunteers/<volunteer>/print` | Complete filtered JSON for browser printing |
+
+Filters: `period=7|30|90|all|custom`, `date_from`, `date_to`, `event_id`, `event_status`, `role_id`,
+`event_q`, `group_id`, `volunteer_id`, `volunteer_status`, `volunteer_q`, `notification_q`,
+`notification_type`, `channel`, `delivery_status`. `sort` is report-specific; listing `offset` is
+0–1,000,000 and `limit` 1–100. Unknown/duplicate parameters, invalid/reversed dates, conflicting
+detail/filter identities, mismatched event/position IDs, and invalid sort/status values are rejected.
+Lookups return up to 100 matches plus a selected scoped record, with flags prompting refined search.
+They accept event/volunteer search and selected IDs, plus `group_q`/`group_id` for the group picker.
+
+All database work is read-only and bulk-loaded by dataset rather than queried per volunteer/event.
+Reports use no organization writer lock, because that existing helper issues an UPDATE. A test
+asserts there are no operational INSERT/UPDATE/DELETE statements, another bounds query count as
+roster size increases, and provider mocks fail if reporting accidentally calls delivery. Reports
+are generated from live saved records; later refreshes/downloads can reflect subsequent changes.
+Safety caps are 20,000 rows per loaded dataset and 100,000 total loaded rows, with 422 rather than
+silent truncation. Large organizations/selections should use narrower filters; this implementation
+does not add a warehouse or an unlimited reporting engine.
+
+`REPORT_RATE_LIMIT` defaults to `30 per minute;300 per hour` per coordinator/organization, using
+the existing production Redis store. CSV/print share a separate `10 per minute;60 per hour` quota.
+No report-specific migration or package installation is required. For deployment:
+
+```sh
+npm ci
+npm run build
+# Only if the installation is behind the existing schema:
+.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade
+```
+
+Restart/deploy the backend and serve the rebuilt frontend through the existing same-origin setup.
+The migration head remains 0010; no reset, reseed, or new provider configuration is needed. The
+existing Render startup procedure and simulation-only installations remain supported.
+
+Verification commands: `.venv/bin/python -m pytest backend/tests`, `npm test`,
+`npm run test:e2e -- --workers=2`, `npm run build`, and `git diff --check`. Controlled fixtures verify
+exact multi-slot coverage, empty/fully/partially staffed/cancelled events, snapshots versus date scope,
+draft/version exclusion, inactive history, request denominators, groups/individual filters, local
+midnight/DST boundaries, retry recipient deduplication, status semantics, exports, formula protection,
+read-only behavior, authorization, missing history/priority credits, empty organizations, query bounds,
+and responsive accessible browser workflows including full-data printing. Tests use isolated databases
+and simulated notifications; no real messages are sent. Live hosted PostgreSQL/Redis verification
+is not claimed by the local suite.
 
 ## Deploying the full application to Render
 
