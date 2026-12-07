@@ -120,7 +120,7 @@ test('dashboard summary failures can be retried without hiding navigation', asyn
   let fail = true;
   await page.route('**/api/organizations/browser-org/scheduling', (route) => fail ? route.fulfill({ status: 503, json: { error: 'unavailable' } }) : route.continue());
   await page.goto('/#/organizations/browser-org');
-  await expect(page.getByRole('status')).toContainText('Some summary information');
+  await expect(page.getByRole('status').filter({ hasText: 'Some summary information' })).toBeVisible();
   const drafts = page.getByRole('region', { name: 'Organization statistics' }).getByRole('link', { name: /Schedule drafts/ });
   await expect(drafts).toContainText('—');
   await expect(page.getByRole('complementary', { name: 'Coordinator navigation' })).toBeVisible();

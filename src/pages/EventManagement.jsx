@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { EventRequests } from "./VolunteerPortal.jsx";
+import { WorkflowNotificationOffers } from "./Notifications.jsx";
 import { QualificationPicker } from "./ReadinessManagement.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
@@ -88,6 +89,8 @@ export function EventDetailPage() {
   const row = resource.data?.event;
   return <ResourceState resource={resource}>
     <PageHeading title={row?.name} actions={<Link className="button" to={`${base(organizationId)}/${eventId}/edit`}>Edit event</Link>} />
+    {row?.notification_contexts?.length > 0 && <WorkflowNotificationOffers contexts={row.notification_contexts} />}
+    {row?.status === 'open' && <section className="panel"><h2>Contact volunteers about this event</h2><div className="actions"><Link className="button" to={`/organizations/${encodeURIComponent(organizationId)}/notifications?compose=1&type=event_reminder&event=${row.id}`}>Send event reminders</Link>{row.roles.map(role => <Link className="button" key={role.id} to={`/organizations/${encodeURIComponent(organizationId)}/notifications?compose=1&type=replacement_request&event=${row.id}&role=${role.id}`}>Contact eligible replacements for {role.name}</Link>)}</div><p>Review recipients and personalized messages before sending. Replacement requests do not assign volunteers.</p></section>}
     <section className="panel"><p>{row?.description}</p><p>{row?.date} · {row?.start_time}–{row?.end_time} ({row?.timezone})</p><p>Location: {row?.location}</p><p>Status: <strong>{row?.status}</strong> · Priority: {row?.priority}</p><h2>Staffing requirements</h2><ul>{row?.roles.map((role) => <li key={role.id}><strong>{role.name}</strong>: {role.required_count} volunteers required{role.description && <p>{role.description}</p>}<p>Required qualifications: {role.required_qualifications?.map((item) => item.name).join(", ") || "None"}</p>{role.eligibility_description && <p>Eligibility notes: {role.eligibility_description} · Coordinator translation review: {role.eligibility_reviewed ? "confirmed" : "needed"}</p>}</li>)}</ul><p><Link to={`/organizations/${encodeURIComponent(organizationId)}/scheduling`}>View schedules and confirmed assignments</Link></p><Link to={base(organizationId)}>Back to events</Link></section>
     {row && <EventRequests organizationId={organizationId} eventId={row.id} />}
   </ResourceState>;
@@ -170,7 +173,7 @@ function EventForm({ organizationId, timezone, row }) {
       </fieldset>
       <div className="actions"><button className="primary" disabled={busy || conflict || creationConflict}>{busy ? "Saving…" : "Save event"}</button><Link className="button" to={row ? path : base(organizationId)}>Cancel</Link></div>
     </form>
-    {cancelConfirm && <ConfirmDialog title="Cancel this event?" confirmLabel="Confirm event cancellation" onCancel={() => setCancelConfirm(false)} onConfirm={() => { setCancelConfirm(false); save(true); }}><p>The event and staffing requirements remain stored. No volunteer assignments will be changed.</p></ConfirmDialog>}
+    {cancelConfirm && <ConfirmDialog title="Cancel this event?" confirmLabel="Confirm event cancellation" onCancel={() => setCancelConfirm(false)} onConfirm={() => { setCancelConfirm(false); save(true); }}><p>The event and staffing requirements remain stored. Current published commitments for this event will be released. Published run history and a snapshot of affected volunteers are preserved. You can review a cancellation notification after saving; no messages are sent automatically.</p></ConfirmDialog>}
     {removeConfirm && <ConfirmDialog title="Remove this staffing role?" confirmLabel="Remove staffing role" onCancel={() => setRemoveConfirm(null)} onConfirm={() => removeRole(removeConfirm)}><p>Remove {removeConfirm.name} from this event when you save. Other roles remain unchanged.</p></ConfirmDialog>}
   </>;
 }

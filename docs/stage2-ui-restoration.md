@@ -53,7 +53,8 @@ No backend source, model, migration, dependency, authentication, API contract, o
 production storage mechanism was changed. The authenticated pages do not mount
 `StoreProvider` or read/write demo storage. `src/main.jsx`, `src/PrototypeApp.jsx`,
 and the demo's state modules are unchanged. Production builds exclude demo routes
-and fictional-data code. Notifications and Reports remain labeled planned features.
+and fictional-data code. Reports remains labeled a planned feature. The authenticated Notifications
+section now provides communication management; see [Notifications](../README.md#notifications).
 
 ## Changed files
 

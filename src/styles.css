@@ -1672,6 +1672,22 @@ dialog .actions {
 .login-panel { max-width: 480px; margin: 3rem auto; }
 .login-panel .field { margin-bottom: 1rem; }
 .password-visibility { display: flex; align-items: center; gap: 8px; margin-bottom: 1rem; }
+.notification-tabs { margin-bottom: 1rem; flex-wrap: wrap; }
+.notification-tabs [aria-current="page"] { background: #30332f; color: #fff; }
+.notification-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.notifications-page fieldset { min-width: 0; }
+.notifications-page form > fieldset { border: 1px solid var(--border); padding: 16px; margin: 16px 0; }
+.notifications-page form > fieldset > legend { font-weight: 700; padding: 0 6px; }
+.notifications-page .actions { flex-wrap: wrap; }
+.notification-recipient-picker { max-height: 240px; overflow: auto; padding: 8px; border: 1px solid var(--border); }
+.notification-message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 12px 0; }
+.notification-review, .notification-delivery { border: 1px solid var(--border); padding: 16px; margin-top: 16px; overflow-wrap: anywhere; }
+.notification-review > details { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.notification-review summary, .notification-delivery summary { cursor: pointer; font-weight: 600; }
+.notification-placeholders { display: flex; flex-wrap: wrap; gap: 8px; }
+.notifications-page select[multiple] { min-height: 100px; }
+.production-shell .notification-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 20px 0; }
+@media (max-width: 600px) { .notification-filters { grid-template-columns: 1fr; } .notification-tabs > .button { flex: 1 1 100%; } .notifications-page form > fieldset { padding: 10px; } }
 .demo-entry { margin-top: 3rem; color: var(--muted); }
 .demo-banner { margin: 0; }
 @media (max-width: 600px) { .login-panel { margin: 1rem auto; } .entry-header { flex-wrap: wrap; gap: 12px; } }

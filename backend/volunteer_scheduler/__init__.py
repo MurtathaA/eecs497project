@@ -44,6 +44,8 @@ def create_app(test_config=None):
     from .cli import auth_cli
 
     app.cli.add_command(auth_cli)
+    from .notification_cli import notifications_cli
+    app.cli.add_command(notifications_cli)
 
     @app.errorhandler(404)
     def not_found(error):

@@ -11,7 +11,8 @@ bp = Blueprint("roster", __name__, url_prefix="/organizations/<organization_id>"
 def serialize(kind, row):
     result = {key: getattr(row, key) for key in ("id", "organization_id", "name", "email", "phone", "revision")}
     if kind == "volunteers":
-        result.update(status=row.status, contact_account_id=row.contact_account_id)
+        result.update(status=row.status, contact_account_id=row.contact_account_id,
+                      email_notifications=row.email_notifications, sms_notifications=row.sms_notifications)
     return result
 
 

@@ -20,7 +20,7 @@ def invalid(fields):
 def validate_record(kind, payload, updating=False):
     if not isinstance(payload, dict):
         invalid({"body": "Expected a JSON object."})
-    allowed = {"name", "email", "phone"} | ({"status", "contact_account_id"} if kind == "volunteers" else set())
+    allowed = {"name", "email", "phone"} | ({"status", "contact_account_id", "email_notifications", "sms_notifications"} if kind == "volunteers" else set())
     errors = {key: "This field is not permitted." for key in payload.keys() - allowed - ({"revision"} if updating else set())}
     if errors:
         invalid(errors)
@@ -37,6 +37,12 @@ def validate_record(kind, payload, updating=False):
         except ValueError as error:
             errors[key] = str(error)
     if kind == "volunteers":
+        for key in ['email_notifications', 'sms_notifications']:
+            if key in payload:
+                if type(payload[key]) is not bool:
+                    errors[key] = 'Choose true or false.'
+                else:
+                    values[key] = payload[key]
         if "status" in payload:
             if payload["status"] not in ("active", "inactive"):
                 errors["status"] = "Choose active or inactive."

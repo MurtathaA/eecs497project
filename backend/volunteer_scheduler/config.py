@@ -47,6 +47,18 @@ def load_config():
         "TRUSTED_HOSTS": [host.strip() for host in hosts.split(",") if host.strip()] or None,
         "LOGIN_RATE_LIMIT": os.environ.get("LOGIN_RATE_LIMIT", "10 per minute;100 per hour"),
         "REGISTRATION_RATE_LIMIT": os.environ.get("REGISTRATION_RATE_LIMIT", "5 per minute;20 per hour"),
+        "NOTIFICATION_RATE_LIMIT": os.environ.get("NOTIFICATION_RATE_LIMIT", "20 per minute;200 per hour"),
+        "NOTIFICATION_MODE": os.environ.get("NOTIFICATION_MODE", "simulation"),
+        "SMTP_HOST": os.environ.get("SMTP_HOST", ""),
+        "SMTP_PORT": int(os.environ.get("SMTP_PORT", "587")),
+        "SMTP_USERNAME": os.environ.get("SMTP_USERNAME", ""),
+        "SMTP_PASSWORD": os.environ.get("SMTP_PASSWORD", ""),
+        "SMTP_FROM_EMAIL": os.environ.get("SMTP_FROM_EMAIL", ""),
+        "SMTP_FROM_NAME": os.environ.get("SMTP_FROM_NAME", "Volunteer Desk"),
+        "SMTP_TLS": os.environ.get("SMTP_TLS", "starttls"),
+        "TWILIO_ACCOUNT_SID": os.environ.get("TWILIO_ACCOUNT_SID", ""),
+        "TWILIO_AUTH_TOKEN": os.environ.get("TWILIO_AUTH_TOKEN", ""),
+        "TWILIO_FROM_NUMBER": os.environ.get("TWILIO_FROM_NUMBER", ""),
         "RATELIMIT_STORAGE_URI": os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
         "RATELIMIT_HEADERS_ENABLED": True,
         "RATELIMIT_SWALLOW_ERRORS": False,
@@ -58,10 +70,14 @@ def load_config():
 def validate_config(app):
     if app.config["APP_ENV"] not in {"development", "testing", "production"}:
         raise ValueError("APP_ENV must be development, testing, or production")
-    for setting in ("LOGIN_RATE_LIMIT", "REGISTRATION_RATE_LIMIT"):
+    for setting in ("LOGIN_RATE_LIMIT", "REGISTRATION_RATE_LIMIT", "NOTIFICATION_RATE_LIMIT"):
         auth_limits = parse_many(app.config[setting])
         if not auth_limits or any(limit.amount <= 0 for limit in auth_limits):
             raise ValueError(f"{setting} must define a positive authentication limit")
+    if app.config['NOTIFICATION_MODE'] not in {'simulation', 'live'}:
+        raise ValueError('NOTIFICATION_MODE must be simulation or live')
+    if app.config['SMTP_TLS'] not in {'starttls', 'ssl'}:
+        raise ValueError('SMTP_TLS must be starttls or ssl')
     if app.config["APP_ENV"] == "production":
         secret = app.config.get("SECRET_KEY")
         if not isinstance(secret, (str, bytes)) or len(secret) < 32:

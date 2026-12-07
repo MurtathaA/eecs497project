@@ -3,6 +3,9 @@
 Flask serves the authenticated React coordinator application. The development-only
 prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.10 or later** is required (verified with Python 3.12).
 
+Current communications functionality is documented in [Notifications (0010)](#notifications-0010).
+Earlier milestone sections below retain their historical scope and are superseded by later implementations.
+
 ## Architecture
 
 - `volunteer_scheduler/__init__.py`: `create_app(test_config=None)` loads fresh
@@ -13,7 +16,7 @@ prototype remains independent and uses localStorage; only that demo can run with
 - `extensions.py`: unbound SQLAlchemy, Flask-Login, and Flask-Migrate objects;
   models can import `db` here without importing the application; Flask-WTF binds CSRF protection.
 - `api/`: `/api` blueprint with health, authentication, and authorized organization management routes.
-- `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, two portal tables, and shared validation conventions (24 tables total).
+- `models/`: eight core entities, revocable login sessions, five readiness tables, eight scheduling tables, two portal tables, seven notification tables, and shared validation conventions (31 tables total).
 - `services/authentication.py`: credential verification and session lifecycle.
 - `services/authorization.py`: database membership, role, profile grant, and scope guards.
 - `services/organizations.py`: validated atomic creation, conditional editing, and timezone rules.
@@ -1555,9 +1558,219 @@ Run all five standard commands: `python -m pytest backend/tests`, `npm test`,
 `npm run test:e2e`, `npm run build`, and `git diff --check`. Fresh migration/metadata checks,
 a populated 0008-to-0009 upgrade, SQLite foreign keys, and PostgreSQL DDL compilation are tested.
 Live PostgreSQL concurrency and Redis remain unverified. Large roster optimization,
-invitations, password recovery, independent qualification verification, notification
-delivery and broad reporting remain outside this MVP. Recommended next: operational PostgreSQL
+invitations, password recovery, independent qualification verification,
+and broad reporting remain outside this MVP. Notification delivery is implemented below. Recommended next: operational PostgreSQL
 validation and deployment/account-recovery planning before onboarding real volunteer groups.
+
+## Notifications (0010)
+
+Notifications is a coordinator-only communication workspace in the authenticated UI. It includes
+history, search/sort/status/channel/type/event/date filters, notification and recipient details,
+personalized previews, draft editing/deletion, organization templates, and organization settings.
+Summary counts come from database records; simulated communications never count as sent.
+The separate development-only localStorage prototype is unchanged. Reports remains a planned feature.
+
+### Using notifications
+
+1. Create an account and organization, then add volunteer profiles. Enter an email address directly
+   on each profile for email. SMS requires both an international `+countrycode` phone number and
+   the explicit **This volunteer has agreed to receive SMS notifications** preference. Record email
+   opt-outs by disabling **Email notifications enabled**. Household/contact-account association
+   does not imply communication permission, and contact-account addresses are not inherited.
+2. Open **Notifications → New Notification**. Choose Assignment Confirmation, Event Reminder,
+   Schedule Change, Event Cancellation, Replacement Request, or Custom Announcement. Choose a
+   starting template, customize its plain-text subject/message, and select email, SMS, or both.
+3. Combine individuals, active groups, event assignments, position assignments, all active volunteers,
+   and eligible unassigned replacement candidates. An event/position selection for message context
+   is separate from the recipient criteria. Recipient union is deduplicated by volunteer identity,
+   then per channel; distinct volunteers sharing a contact address still receive their own message.
+   Preview shows missing/invalid contacts, inactive profiles, email opt-outs, and missing SMS consent.
+   No recipient is silently dropped. Deselect individuals in the preview, then preview again.
+4. Review personalized messages and each channel's **REAL DELIVERY** or **SIMULATED** label. Check
+   the review checkbox and confirm authorization in the dialog. Up to three pending channel deliveries
+   are processed per request. Remaining work stays durable and can be processed using **Continue
+   pending deliveries**. Closing a browser never loses authorized outbox records.
+5. Open history to inspect immutable sent content, destinations, statuses, timestamps, attempts,
+   sanitized provider results, and references. Only unsent drafts are editable/deletable. Cancel
+   pending work before it starts; in-flight or accepted messages cannot be recalled. Retry known
+   failures only. Preferences and contacts are checked again; changed contact addresses require a
+   new reviewed notification. Successful, simulated, blocked, and uncertain deliveries are not retried.
+
+Templates support `{volunteer_name}`, `{organization_name}`, `{event_name}`, `{event_date}`,
+`{event_time}`, `{event_location}`, `{assigned_position}`, `{position_name}`, `{coordinator_name}`,
+`{previous_assignment}`, and `{updated_assignment}`. The last two require a saved workflow change;
+event/position fields require matching context. Unknown, malformed, and missing placeholders block
+preview/sending. There is no expression evaluation or HTML rendering. Name/email/phone strings
+and personalized subjects are validated before any provider receives them. Subjects cannot contain
+line breaks/control characters. Subjects allow 200 template characters / 500 personalized characters;
+messages allow 8,000 template / 16,000 personalized characters, with a 1,600-character SMS maximum.
+
+Built-in templates are editable starting points: **Customize** saves a private organization version.
+Organization templates support create/edit/duplicate/delete, with revision checks. Deleting a
+template removes it from default settings but preserves already-saved notification content.
+Settings persist default channels/templates and whether contextual notification offers appear for
+publication, assignment changes, and cancellation. These are suggestions, never automatic sends.
+
+### Scheduling integration
+
+Publication writes notification workflow snapshots in the same transaction as published assignments.
+It always permits publication without sending. The resulting published run offers **Review assignment
+confirmations**. Republishing compares previous/current positions and captures only added, removed,
+or changed volunteers for **Review schedule change notification**. Unaffected volunteers are excluded;
+old contexts are rejected when assignments have changed again. Multiple event assignments for one
+volunteer are combined into one message per channel. Manual adjustments keep the existing scheduling
+validator and group-exception requirements; the scheduling algorithm is unchanged.
+
+Event details and published schedules offer **Send event reminders** for current assignments to
+upcoming Open events. **Contact eligible replacements** uses the existing availability, qualification,
+capacity, overlap, and explicit-exclusion validator. Required-together groups remain coordinator
+decisions. Replacement requests explicitly state that they are not assignments.
+
+Confirmed event cancellation now releases that event's current published commitments and revokes its
+active published group exceptions. Original published draft/proposal history is preserved, and a
+transactional cancellation snapshot retains affected volunteers and event details for notification
+review. Other events' commitments remain intact. No messages are sent automatically. A cancellation
+with no current assignments has no affected-recipient offer. Event deletion remains outside this feature.
+
+Reminders are **manual**. No browser timer, development-server timer, scheduled delivery status,
+or purported reliable reminder automation is provided. The existing architecture has no reminder
+worker/scheduler. A trusted operator may drain already-authorized outbox work without creating any
+new notifications:
+
+```sh
+.venv/bin/python -m flask --app backend/volunteer_scheduler notifications deliver-pending --limit 100
+```
+
+This command processes a bounded total number of pending deliveries and never retries uncertain
+results. An external supervised operator job can invoke it if desired; this repository installs
+no such job and does not authorize recurring reminder creation. The browser can process all pending
+work manually without that infrastructure. Revoked authorizers, opt-outs, changed contacts, stale
+workflow data, and changed personalized message details block queued work before transport.
+
+### Simulation and live adapters
+
+`NOTIFICATION_MODE=simulation` is the safe default. It runs the same preview, authorization,
+outbox, and attempt-tracking workflow with no external network delivery. Both email and SMS
+produce **Simulated · no message sent** outcomes. Provider credentials are optional, so local
+development and demonstrations work without purchasing a service.
+
+Set the following **backend environment variables** to enable live email. Do not put them in
+Vite variables, frontend bundles, request payloads, or version control:
+
+```sh
+export NOTIFICATION_MODE=live
+export SMTP_HOST=smtp.example.org
+export SMTP_PORT=587
+export SMTP_TLS=starttls
+export SMTP_FROM_EMAIL=volunteers@example.org
+export SMTP_FROM_NAME='Volunteer Desk'
+# Set SMTP_USERNAME and SMTP_PASSWORD securely in the deployment environment.
+```
+
+`SMTP_TLS` accepts `starttls` or `ssl` (typically port 465). Certificate/hostname verification is
+mandatory; plaintext SMTP is not supported. Authentication is used when `SMTP_USERNAME` is set.
+Messages use standard-library [SMTP support](https://docs.python.org/3/library/smtplib.html), plain
+text MIME, and a stable Message-ID for reconciliation. SMTP acceptance is recorded as **Provider
+accepted**, never Delivered; email delivery receipts are not implemented.
+
+For SMS, configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` securely on
+the backend, plus `NOTIFICATION_MODE=live`. Sender and recipient numbers use international `+`
+format. The adapter uses the [Twilio Messages REST API](https://www.twilio.com/docs/messaging/api/message-resource)
+over verified HTTPS with redirects disabled. No Twilio SDK or new dependency is required. Your
+provider account must have a usable SMS sender and permission to contact the selected recipients.
+An explicit provider opt-out response disables the profile's SMS preference. Coordinator-maintained
+preferences and provider opt-outs are enforced; this feature does not add an inbound SMS conversation UI.
+
+With live mode selected, a channel missing its required configuration still previews and records
+**simulation**, clearly labeled before confirmation. Already-authorized simulated deliveries can
+never become live after configuration changes. Already-authorized live work fails safely if live
+delivery is subsequently disabled; it never silently substitutes a simulated success. Provider
+availability describes configuration, not a live connectivity guarantee. No credentials, raw provider
+response bodies, exception strings, destination lists, or message content are logged by these adapters.
+
+SMS starts at **Provider accepted**. **Refresh SMS delivery receipts** polls a bounded, rotating batch
+of provider message records and marks Delivered only for a provider-confirmed delivery. SMTP has no
+corresponding delivery confirmation. Other statuses include Draft, Pending, Sending, Blocked, Failed,
+Partially failed, Simulated, Cancelled, and Uncertain. Network failure after handoff or an interrupted
+claim may be ambiguous; after five minutes an interrupted Sending attempt can be exposed as Uncertain
+using **Check interrupted deliveries** or the outbox command. It is never automatically reclaimed or
+retried. Reconcile against SMTP Message-ID / Twilio SID before independently composing another message.
+Exactly-once external delivery cannot be guaranteed by SMTP or an unacknowledged HTTP request; this
+implementation favors preventing accidental duplicate retries over silently resending ambiguous work.
+
+### Persistence, authorization, and API
+
+Migration `0010_notifications` adds `notifications`, `notification_deliveries`,
+`notification_attempts`, `notification_actions`, `notification_contexts`, `notification_templates`,
+and `notification_settings` (31 registered tables total). It adds non-null volunteer preferences
+using native ADD COLUMN: email enabled, SMS disabled. Existing users, profiles, grants, events,
+drafts, groups, and published commitments are preserved. Downgrade refuses populated organization
+or notification data. No reset/reseed/browser-data import is performed.
+
+All routes below are prefixed `/api/organizations/<org>/notifications` and require an active
+coordinator in that organization. Foreign organization identities are concealed with 404; volunteer
+members cannot manage private communications. Unsafe requests use the existing CSRF/Origin/session
+protections. Every referenced volunteer, event, role, group, context, and template is scoped again
+on the backend. Provider credentials and global delivery mode are never organization-editable.
+
+| Method/path | Contract |
+| --- | --- |
+| GET `/` | History, summary, pagination; q/type/status/channel/event_id/date_from/date_to/sort/limit/offset |
+| GET `/options` | Supported types/placeholders, built-ins/custom templates, scoped groups/events/workflow changes, settings and sanitized channel availability |
+| POST `/preview` | Validate recipient union, render messages, list blocked channels, return a review fingerprint |
+| POST `/` | Save draft with UUID Idempotency-Key; required type/subject/message/channels/recipients; optional event_id/role_id/context_id |
+| GET/PATCH/DELETE `/<id>` | Read details; revisioned unsent draft editing; DELETE requires revision and confirm:true |
+| POST `/<id>/send` | UUID Idempotency-Key, revision, confirm:true, preview_token; freeze recipient messages and authorize outbox work |
+| POST `/<id>/retry` | UUID Idempotency-Key, current revision, confirm:true; only known failed deliveries |
+| POST `/<id>/process` | Process at most three previously authorized pending deliveries; no new authorization or recipient expansion |
+| POST `/<id>/cancel` | revision and confirm:true; cancel only pending deliveries |
+| POST `/<id>/refresh-status` | Fetch SMS receipts without sending or retrying |
+| POST `/templates` | name/type/subject/message; create organization template (duplicate by creating another copy) |
+| PATCH/DELETE `/templates/<id>` | Revisioned template edit; deletion also requires confirm:true |
+| PATCH `/settings` | revision (0 before first save), default_channel, offer_publication/offer_changes/offer_cancellation, default_templates |
+
+Recipient criteria accept `volunteer_ids`, `group_ids`, `event_ids`, `role_ids`, `all_active`,
+`eligible_unassigned`, `exclude_ids`, and `context` (include the affected workflow recipients).
+At most 500 unique volunteers are accepted per notification, and at most 500 IDs per criterion.
+Requests are capped at 64 KiB before CSRF processing. Preview is limited to 60/minute per client IP;
+delivery operations share `NOTIFICATION_RATE_LIMIT` (default `20 per minute;200 per hour`) per
+coordinator/organization, using the existing production Redis store. Live credentials are never
+required by the default development configuration.
+
+Organization writer locks serialize authorizations and draft/settings/template changes; revisions
+reject stale edits. The database enforces one delivery per notification/volunteer/channel, and
+persisted action identities make confirmation/retry replays safe. A worker commits each Sending
+claim before external I/O and never reclaims it automatically. No database lock spans network I/O.
+Provider attempts and outcomes are persisted individually; failures never roll back successful
+recipients or cause them to be resent.
+
+### Installation, deployment, and verification
+
+No new packages are needed. For an existing installation, run the standard commands against the
+intended database and restart the backend / deploy the rebuilt frontend:
+
+```sh
+.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade
+npm ci
+npm run build
+```
+
+Render's existing start script applies the migration once before Gunicorn starts; workers do not
+migrate. Keep simulation mode for the free evaluation deployment. [Render's free services](https://render.com/docs/free)
+block outbound standard SMTP ports 25/465/587. Real SMTP on 465/587 needs hosting that permits those
+ports, such as an appropriate paid Render service. This feature does not change hosting plans or
+contact any real recipient during installation/tests. See the Render deployment guide for secrets,
+shared Redis, TLS, trusted proxy, and database backup/access procedures.
+
+Run `.venv/bin/python -m pytest backend/tests`, `npm test`, `npm run test:e2e -- --workers=2`,
+`npm run build`, and `git diff --check`. Backend/browser databases are isolated. SMTP and HTTPS
+transports are mocked for real-adapter tests; all browser delivery uses simulation. Coverage includes
+CRUD, criteria/deduplication, templates/rendering/context errors, preview freshness, contact/consent
+blocks, simulation, partial failures, retries, concurrent duplicate sends, interrupted claims,
+workflow changes/cancellation, reminders/replacements, settings, auth/isolation, preserved migrations,
+and mobile/keyboard/accessibility behavior. Live SMTP/Twilio and live PostgreSQL/Redis operational
+verification require external infrastructure and are not claimed by the local automated suite.
 
 ## Deploying the full application to Render
 

@@ -55,7 +55,12 @@ def draft_data(row):
     issues=validate_assignments(org,values,ids,overrides=decisions(row)) if row.status=='draft' else []
     if row.status=='draft' and not set(ids)<={e.id for e in eligible(org)}:
         issues.append({'code':'event_finished','message':'A selected event is no longer upcoming and Open. Regenerate with eligible events.'})
-    return {'id':row.id,'revision':row.revision,'status':row.status,'stale':draft_is_stale(row),'created_at':row.created_at.isoformat(),
+    from ..models import NotificationContext
+    from uuid import uuid5, NAMESPACE_URL
+    context_ids = [str(uuid5(NAMESPACE_URL, f'notification:{org}:{row.id}:{kind}')) for kind in ['assignment_confirmation', 'schedule_change']]
+    contexts = db.session.scalars(db.select(NotificationContext).where(NotificationContext.organization_id == org, NotificationContext.id.in_(context_ids))).all()
+    return {'notification_contexts': [{'id': c.id, 'type': c.type, 'title': c.title} for c in contexts],
+        'id':row.id,'revision':row.revision,'status':row.status,'stale':draft_is_stale(row),'created_at':row.created_at.isoformat(),
         'created_by_user_id':row.created_by_user_id,'published_at':row.published_at.isoformat() if row.published_at else None,
         'reviewed_by_user_id':row.reviewed_by_user_id,'events':[event_data(e) for e in rows(Event,org) if e.id in ids],
         'assignments':[dict(value,id=item.id) for item,value in zip(proposed,values)],'issues':issues,
@@ -140,6 +145,8 @@ def publish(org,identity,actor,payload):
         if row.status=='published' and row.revision==revision+1:
             db.session.commit();return row
         check(row,revision);ids=selected(row)
+        from .notification_sources import assignment_values, publication_contexts
+        previous = assignment_values(org, set(ids))
         values=placements([a for a in rows(ProposedAssignment,org) if a.draft_id==identity])
         issues=validate_assignments(org,values,ids,overrides=decisions(row))
         if issues:raise APIError(422,'assignment_validation','Resolve the blocking conflicts before publication.',{'assignments':issues})
@@ -150,5 +157,7 @@ def publish(org,identity,actor,payload):
         for decision in decisions(row):
             db.session.add(GroupSeparationOverride(organization_id=org,draft_id=identity,event_id=decision.event_id,group_id=decision.group_id,stage='published',group_revision=decision.group_revision,member_ids=decision.member_ids,present_volunteer_ids=decision.present_volunteer_ids,acknowledged_by_user_id=decision.acknowledged_by_user_id,acknowledged_at=decision.acknowledged_at,reason=decision.reason))
         row.status='published';row.reviewed_by_user_id=actor;row.reviewed_at=now;row.published_at=now
+        db.session.flush()
+        publication_contexts(org, identity, previous, assignment_values(org, set(ids)))
         db.session.commit();return row
     except Exception:db.session.rollback();raise

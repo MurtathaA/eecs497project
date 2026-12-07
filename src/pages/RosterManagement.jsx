@@ -11,7 +11,7 @@ const title = (kind) => kind === "contacts" ? "Contact accounts" : "Volunteer di
 const base = (org, kind) => `/organizations/${encodeURIComponent(org)}/${kind}`;
 const fields = [["name", "Name", 200], ["email", "Email", 320], ["phone", "Phone", 40]];
 const formValues = (row = {}, kind) => ({ name: row.name ?? "", email: row.email ?? "", phone: row.phone ?? "",
-  ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "" } : {}) });
+  ...(kind === "volunteers" ? { status: row.status ?? "active", contact_account_id: row.contact_account_id ?? "", email_notifications: row.email_notifications ?? true, sms_notifications: row.sms_notifications ?? false } : {}) });
 
 export function RosterLayout() {
   const context = useOutletContext();
@@ -143,6 +143,11 @@ function RecordForm({ kind, organizationId, row }) {
       <fieldset disabled={busy}>
         {fields.map(([name, label, maxLength]) => <Field key={name} label={label} required={name === "name"} hint={errors[name]}><input type={name === "email" ? "email" : "text"} value={form[name]} maxLength={maxLength} required={name === "name"} aria-invalid={Boolean(errors[name])} onChange={(event) => setForm({ ...form, [name]: event.target.value })} /></Field>)}
         {kind === "volunteers" && <>
+          <fieldset className="role-editor"><legend>Communication preferences</legend>
+            <label className="qualification-choice"><input type="checkbox" checked={form.email_notifications} onChange={(event) => setForm({ ...form, email_notifications: event.target.checked })} /> Email notifications enabled</label>
+            <label className="qualification-choice"><input type="checkbox" checked={form.sms_notifications} onChange={(event) => setForm({ ...form, sms_notifications: event.target.checked })} /> This volunteer has agreed to receive SMS notifications</label>
+            <p>Record the volunteer’s preferences. A phone number alone is not SMS consent. Uncheck either option to record an opt-out. SMS requires an international number beginning with + and its country code.</p>
+          </fieldset>
           <Field label="Status" hint={errors.status}><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>
           <ContactPicker organizationId={organizationId} value={form.contact_account_id} onChange={(contact_account_id) => setForm({ ...form, contact_account_id })} error={errors.contact_account_id} disabled={busy} />
         </>}

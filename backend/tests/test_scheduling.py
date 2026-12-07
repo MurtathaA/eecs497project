@@ -270,7 +270,7 @@ def test_published_lifecycle_and_capacity_changes_rejected_atomically(auth_clien
     with auth_app.app_context():
         draft=create_draft('org-a',['ea'],'alice');published(draft);published(draft,'p2')
     revision=auth_client.get(path('events/ea')).json['event']['revision']
-    for suffix,body in [('volunteers/p1',{'revision':1,'status':'inactive'}),('events/ea',{'revision':revision,'status':'cancelled','confirm_cancel':True}),
+    for suffix,body in [('volunteers/p1',{'revision':1,'status':'inactive'}),('events/ea',{'revision':revision,'status':'draft'}),
         ('events/ea',{'revision':revision,'name':'Rollback','roles':[{'id':'ra','name':'ra','required_count':1}]})]:
         response=request(auth_client,'patch',suffix,body)
         assert response.status_code==409 and response.json['error']=='published_assignment_conflict'
@@ -345,6 +345,6 @@ def test_migration_populated_readiness_and_guarded_downgrade(tmp_path):
     result=runner.invoke(args=['db','downgrade','0006_readiness']);assert result.exit_code!=0
     with app.app_context():
         assert db.session.get(SchedulingGroup,'g').name=='Keep group'
-        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0009_portal'
+        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0010_notifications'
         assert db.session.execute(text('PRAGMA foreign_key_check')).all()==[]
         db.session.remove();db.engine.dispose()

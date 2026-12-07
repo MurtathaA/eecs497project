@@ -13,6 +13,11 @@ def serialize(row, detail=True):
                   timezone=row.organization.timezone, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
                   required_volunteers=sum(role.required_count for role in row.roles))
     if detail:
+        from ..models import NotificationContext
+        from ..extensions import db
+        contexts = db.session.scalars(db.select(NotificationContext).where(NotificationContext.organization_id == row.organization_id,
+            NotificationContext.type == 'event_cancellation').order_by(NotificationContext.created_at.desc())).all()
+        result['notification_contexts'] = [{'id': c.id, 'type': c.type, 'title': c.title} for c in contexts if any(e['event_id'] == row.id for e in c.entries)][:1] if row.status == 'cancelled' else []
         from ..extensions import db
         from ..models import Qualification, RoleQualification
         result["roles"] = []

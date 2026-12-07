@@ -1,6 +1,6 @@
 # EECS 497 · Volunteer Desk
 
-Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, and scheduling-group management. Automated generation, persistent manual review, group exceptions, and transactional publication are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
+Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, scheduling, and notification management. Notification drafts, personalized previews, templates, delivery history, SMTP email, Twilio SMS, and a safe default simulation mode are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
 
 The authenticated workspace now restores the Stage 2 sidebar, organization switcher,
 dashboard, event list/calendar, volunteer directory, and grayscale styling around
@@ -291,7 +291,8 @@ checks and stale-input rejection. Published warnings expose changed inputs witho
 removing assignments. Group membership edits revoke old separation approvals permanently.
 The complete [API, strategy, lifecycle and walkthrough](backend/README.md#complete-scheduling-workflow-0008)
 supersede the earlier foundation's deferred generation/publication boundary. The local demo
-and all existing browser records remain separate. No signup, notifications or solver is added.
+and all existing browser records remain separate. Notifications are now available as described below;
+this does not add assignment guarantees or an alternative scheduling solver.
 
 ## Volunteer portal MVP
 
@@ -315,8 +316,8 @@ saved drafts stale without removing published commitments.
 Apply **0009_portal** using `python -m flask --app backend/volunteer_scheduler db upgrade`.
 The migration preserves existing grants, drafts and published assignments. See the
 [portal setup, API and walkthrough](backend/README.md#volunteer-portal-mvp-0009) for creating
-volunteer accounts and linking profiles. No invitations,
-password recovery, signup guarantees, email or SMS delivery is implemented.
+volunteer accounts and linking profiles. Invitations, password recovery, and assignment guarantees
+remain outside the portal. Organization communications are available through Notifications below.
 
 ## Self-service account registration
 
@@ -339,6 +340,53 @@ Registration coverage lives in `backend/tests/test_registration.py`,
 `backend/tests/test_rate_limits.py`, `tests/api.test.js`, and
 `tests/browser/registration.spec.js`. Run the standard backend, Node, browser, and build
 commands documented above. All backend and browser tests use isolated databases.
+
+## Notifications
+
+Coordinators can open **Notifications** from the existing sidebar. New organizations start
+with empty history and real zero counts. **New Notification** supports assignment confirmations,
+event reminders, schedule changes, event cancellations, replacement requests, and custom announcements.
+Combine individual volunteers, groups, assigned events/positions, eligible unassigned candidates,
+or all active volunteers. The preview deduplicates volunteers, personalizes messages, shows each
+channel's delivery mode, and identifies blocked recipients. Deselect individuals in the preview,
+then preview again before explicitly authorizing delivery. Drafts can be edited or deleted.
+
+Use **Message Templates** to customize built-in starting templates or create, duplicate, edit,
+and delete organization templates. **Notification Settings** saves default channels, templates,
+and workflow suggestions. Record email opt-outs and explicit SMS consent on volunteer profiles;
+having a phone number does not enable SMS. Contact-account details are not inherited for messaging.
+
+Published schedules offer assignment confirmations; republishing changed assignments offers messages
+only for affected volunteers. Event pages and published schedules link to manual reminders and
+eligible replacement requests. Cancelling an event releases its current published commitments,
+preserves published run history, and offers a cancellation message using a saved recipient snapshot.
+Publication and cancellation never send messages automatically. Replacement requests never assign anyone.
+
+**Simulation is the default**, requires no provider credentials, and never contacts real addresses
+or numbers. Simulations have their own visible status and are excluded from sent counts. History
+and recipient attempts persist in the database. Provider acceptance is distinguished from confirmed
+delivery. Known failures can be retried without resending successes; uncertain provider results
+require reconciliation and are not automatically retried.
+
+Apply migration **0010_notifications** before running the updated backend:
+
+```sh
+.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade
+npm run build
+```
+
+Restart/deploy the backend and serve the rebuilt frontend. No new dependencies are required beyond
+the existing requirements and npm lockfile. No database reset or reseed is needed. Delivery runs in
+bounded batches; use **Continue pending deliveries** for remaining recipients, or run the optional
+operator command `.venv/bin/python -m flask --app backend/volunteer_scheduler notifications deliver-pending --limit 100`
+to drain already-authorized work. Timed reminders are deliberately manual because there is no
+reliable reminder scheduler in this deployment.
+
+For real messaging, configure backend-only SMTP/Twilio variables and `NOTIFICATION_MODE=live` as
+described in the [notification configuration and API guide](backend/README.md#notifications-0010).
+Unconfigured channels remain clearly labeled simulations. Render's free tier blocks standard SMTP
+ports; see the [deployment notes](docs/render-deployment.md#notifications-and-provider-configuration).
+Live providers and hosted PostgreSQL/Redis were not used in automated tests.
 
 ## Full-stack Render deployment
 

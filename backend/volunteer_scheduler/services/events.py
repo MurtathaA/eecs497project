@@ -233,7 +233,18 @@ def edit_event(organization_id, event_id, payload):
             Event.revision == payload["revision"]).values(**values, revision=payload["revision"] + 1).execution_options(synchronize_session=False))
         if result.rowcount != 1:
             raise APIError(409, "stale_revision", "Another coordinator changed this event or its roles. Reload the latest version.")
-        if values.get("status", row.status) != "open":
+        if values.get("status", row.status) == "cancelled" and row.status != 'cancelled':
+            from .notification_sources import cancellation_context
+            from ..models import PublishedAssignment, GroupSeparationOverride
+            from ..models.common import utc_now
+            cancellation_context(organization_id, event_id)
+            # Cancelled commitments cease to be current. Original published runs and
+            # the cancellation snapshot preserve their assignment history.
+            db.session.execute(db.delete(PublishedAssignment).where(PublishedAssignment.organization_id == organization_id, PublishedAssignment.event_id == event_id))
+            db.session.execute(db.update(GroupSeparationOverride).where(GroupSeparationOverride.organization_id == organization_id,
+                GroupSeparationOverride.event_id == event_id, GroupSeparationOverride.stage == 'published',
+                GroupSeparationOverride.revoked_at.is_(None)).values(revoked_at=utc_now()))
+        elif values.get("status", row.status) != "open":
             guard_published_lifecycle(organization_id, event_id=event_id)
         from ..models import RoleQualification
         for identity in removals:

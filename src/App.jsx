@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
 import Register from "./auth/Register.jsx";
+import Notifications from "./pages/Notifications.jsx";
 import { GroupDirectory, GroupDetail, GroupEditor, SchedulingReadiness } from "./pages/SchedulingManagement.jsx";
 import { VolunteerPortal } from "./pages/VolunteerPortal.jsx";
 import { QualificationCatalog, QualificationEditor, VolunteerReadiness, EligibilityPreview } from "./pages/ReadinessManagement.jsx";
@@ -64,7 +65,7 @@ export default function App() {
           <Route path="edit" element={<OrganizationEdit />} />
           <Route path="portal" element={<VolunteerPortal />} />
           <Route element={<RosterLayout />}>
-            <Route path="notifications" element={<PlannedFeature title="Notifications" description="Email and text notification workflows are planned for a later iteration." />} />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="reports" element={<PlannedFeature title="Reports" description="Organization-wide reports and statistics are planned for a later iteration." />} />
             <Route path="groups" element={<GroupDirectory />} />
             <Route path="groups/new" element={<GroupEditor />} />
