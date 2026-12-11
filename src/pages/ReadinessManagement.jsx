@@ -1,3 +1,5 @@
+// Time inputs display milliseconds; retain the original precision in form state until edited.
+const timeInputValue=value=>value.replace(/(\.\d{3})\d+$/,'$1');
 import { useState, useRef } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { useAuth } from "../auth/Auth.jsx";
@@ -98,7 +100,7 @@ function AvailabilityFields({ form, setForm }) {
   function intervals(section, index, list) { setForm({ ...form, [section]: form[section].map((day, i) => i === index ? { ...day, intervals: list } : day) }); }
   function renderIntervals(section, day, index, label) {
     return <fieldset className="role-editor" key={section === "weekly" ? day.weekday : day.date}><legend>{label}</legend>{day.intervals.length === 0 && <p>Unavailable for this {section === "weekly" ? "weekday" : "date"}.</p>}
-      {day.intervals.map((interval, number) => <div className="actions" key={number}><Field label={`${label} interval ${number + 1} start`}><input type="time" step="0.000001" required value={interval.start_time} onChange={(event) => intervals(section, index, day.intervals.map((old, i) => i === number ? { ...old, start_time: event.target.value } : old))} /></Field><Field label={`${label} interval ${number + 1} end`}><input type="time" step="0.000001" required value={interval.end_time} onChange={(event) => intervals(section, index, day.intervals.map((old, i) => i === number ? { ...old, end_time: event.target.value } : old))} /></Field><button type="button" onClick={() => intervals(section, index, day.intervals.filter((_, i) => i !== number))}>Remove {label} interval {number + 1}</button></div>)}
+      {day.intervals.map((interval, number) => <div className="actions" key={number}><Field label={`${label} interval ${number + 1} start`}><input type="time" step="0.000001" required value={timeInputValue(interval.start_time)} onChange={(event) => intervals(section, index, day.intervals.map((old, i) => i === number ? { ...old, start_time: event.target.value } : old))} /></Field><Field label={`${label} interval ${number + 1} end`}><input type="time" step="0.000001" required value={timeInputValue(interval.end_time)} onChange={(event) => intervals(section, index, day.intervals.map((old, i) => i === number ? { ...old, end_time: event.target.value } : old))} /></Field><button type="button" onClick={() => intervals(section, index, day.intervals.filter((_, i) => i !== number))}>Remove {label} interval {number + 1}</button></div>)}
       <button type="button" disabled={day.intervals.length >= 24} onClick={() => intervals(section, index, [...day.intervals, { start_time: "09:00", end_time: "17:00" }])}>Add {label} interval</button>
       {section === "exceptions" && <button type="button" onClick={() => setForm({ ...form, exceptions: form.exceptions.filter((_, i) => i !== index) })}>Remove exception {day.date}</button>}
     </fieldset>;

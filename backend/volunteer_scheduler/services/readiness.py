@@ -100,6 +100,24 @@ def validate_days(section, rows, zone):
     return definitions
 
 
+def initialize_full_availability(org, volunteer_id):
+    """Initialize a new profile inside the caller's transaction, without committing.
+
+    time.max covers every supported same-day event end, including fractional
+    seconds; midnight starts are included. Overnight events remain unsupported.
+    """
+    scoped_record("volunteers", org, volunteer_id)
+    definitions=validate_days('weekly',[
+        {'weekday':weekday,'intervals':[{'start_time':'00:00','end_time':'23:59:59.999999'}]}
+        for weekday in range(7)
+    ],db.session.get(Organization,org).timezone)
+    for weekday,intervals in definitions.items():
+        day=AvailabilityDay(organization_id=org,volunteer_id=volunteer_id,weekday=weekday)
+        db.session.add(day);db.session.flush()
+        for start,end in intervals:
+            db.session.add(AvailabilityInterval(organization_id=org,day_id=day.id,start_time=start,end_time=end))
+
+
 def update_availability(org, volunteer_id, payload):
     scoped_record("volunteers", org, volunteer_id)
     expected = revision_payload(payload, {"weekly", "exceptions"})

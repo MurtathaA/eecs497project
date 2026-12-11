@@ -38,6 +38,9 @@ for(const extension of ['csv','xlsx'])test(`Google Forms ${extension.toUpperCase
   await page.getByRole('checkbox',{name:'I reviewed the imported qualifications and confirm they are accurate',exact:true}).check();
   await expect(page.getByRole('button',{name:'Confirm import of 3 volunteers',exact:true})).toBeDisabled();
   await page.getByRole('checkbox',{name:'Keep selected possible duplicates as separate volunteer profiles',exact:true}).check();
+  const availability=page.getByRole('checkbox',{name:'Set imported volunteers as available at all times',exact:true});
+  await expect(availability).toBeChecked();
+  if(extension==='xlsx')await availability.uncheck();
   await page.getByRole('button',{name:'Confirm import of 3 volunteers',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Import complete',exact:true})).toBeVisible();
   await expect(page.getByRole('status')).toContainText('3 volunteers imported.');
@@ -46,5 +49,12 @@ for(const extension of ['csv','xlsx'])test(`Google Forms ${extension.toUpperCase
   const {volunteers}=await response.json();
   expect(volunteers.map(v=>v.name).sort()).toEqual(['Al Rivera','Ben Lee','Zoë Rivera, Jr.']);
   expect(volunteers.filter(v=>v.email==='shared@example.invalid')).toHaveLength(2);
+  for(const volunteer of volunteers){
+    const result=await page.request.get(`/api/organizations/${org}/volunteers/${volunteer.id}/availability`);
+    expect(result.ok()).toBeTruthy();
+    const data=await result.json();
+    expect(data.weekly).toHaveLength(extension==='csv'?7:0);
+    if(extension==='csv')expect(data.weekly.every(day=>day.intervals.length===1&&day.intervals[0].start_time==='00:00:00'&&day.intervals[0].end_time==='23:59:59.999999')).toBeTruthy();
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });

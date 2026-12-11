@@ -93,6 +93,8 @@ Map Full name or both First name/Last name, Email, Phone, Qualifications, Prefer
 
 Name/email/phone matches against volunteers, contacts and other uploaded rows produce warnings, never automatic merges or household links. Invalid rows cannot be confirmed; exclude them deliberately or correct and reupload. Confirmed duplicates are distinct profiles with separate IDs. Imported profiles have no password, login or profile-access grants. Invite them separately.
 
+The confirmation checkbox **Set imported volunteers as available at all times** starts checked. It creates recurring availability for all seven days, from midnight through the latest supported same-day time (`23:59:59.999999`), within the import transaction. Other scheduling constraints still apply. Uncheck it to leave availability unknown. Coordinators and explicitly authorized volunteers can edit the saved availability afterward. Older API clients that omit `initialize_availability` retain unknown availability; explicit boolean choices participate in import retry/idempotency checks.
+
 A persisted 24-hour preview records the mapping's normalized results and a roster fingerprint. Changed mappings or a changed roster require re-review. Confirmation uses a writer lock and a single transaction for all selected profiles/qualification links. A retry of the identical confirmation returns its saved summary; a different selection after completion is rejected. Raw rows and preview contents are cleared after success. Expired batches are removed on the next upload; up to 20 recent batches per organization bound retained source data. Back up the database according to your own privacy/retention policy.
 
 ## Reports and metric definitions

@@ -192,7 +192,9 @@ def preview(org,identity,payload):
 
 
 def confirm(org,identity,payload):
-    if not isinstance(payload,dict) or set(payload)!={'preview_hash','include_rows','acknowledge_duplicates','confirm_qualifications'}: invalid('Review the preview and explicitly confirm selected rows.')
+    required={'preview_hash','include_rows','acknowledge_duplicates','confirm_qualifications'}
+    if not isinstance(payload,dict) or not required<=set(payload) or set(payload)-required-{'initialize_availability'}: invalid('Review the preview and explicitly confirm selected rows.')
+    if type(payload.get('initialize_availability',False)) is not bool: invalid('Choose whether to initialize availability.')
     try:
         lock_inputs(org);row=batch(org,identity)
         if row.completed_at:
@@ -213,6 +215,9 @@ def confirm(org,identity,payload):
             values=dict(record['values']);qualifications=values.pop('qualifications')
             volunteer=VolunteerProfile(organization_id=org,email_notifications=False,sms_notifications=False,**values)
             db.session.add(volunteer);db.session.flush();ids.append(volunteer.id)
+            if payload.get('initialize_availability',False):
+                from .readiness import initialize_full_availability
+                initialize_full_availability(org,volunteer.id)
             for name in qualifications:
                 normalized=name.casefold()
                 if normalized not in qualification_map:
