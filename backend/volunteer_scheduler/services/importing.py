@@ -23,6 +23,33 @@ FIELDS=['name','first_name','last_name','email','phone','qualifications','prefer
 MAX_FILE=512*1024
 MAX_ROWS=500
 MAX_COLUMNS=40
+HEADER_ALIASES={
+    'name':('full name','name'),
+    'first_name':('first name','first','given name'),
+    'last_name':('last name','last','surname','family name'),
+    'email':('email address','email'),
+    'phone':('phone number','phone','telephone'),
+    'qualifications':('qualifications',),
+    'preferred_roles':('preferred roles','roles'),
+    'notes':('notes',),
+}
+
+
+def suggest_mapping(headers):
+    """Suggest exact normalized aliases; unknown response columns stay ignored."""
+    normalize=lambda value:re.sub(r'[^a-z]','',value.casefold())
+    columns={normalize(header):index for index,header in reversed(list(enumerate(headers)))}
+    mapping={}
+    for field,aliases in HEADER_ALIASES.items():
+        for alias in aliases:
+            index=columns.get(normalize(alias))
+            if index is not None and index not in mapping.values():
+                mapping[field]=index
+                break
+    # Prefer the full-name column rather than suggesting an invalid combination.
+    if 'name' in mapping:
+        mapping.pop('first_name',None);mapping.pop('last_name',None)
+    return mapping
 
 
 def invalid(message): raise APIError(422,'import_validation',message)
@@ -136,9 +163,11 @@ def validate_rows(row,mapping,existing):
         if values.get('email') and not valid_email(values['email']): errors.append('email: Enter a valid email address.')
         if any(any(ord(c)<32 and c not in '\t\n\r' for c in v) for v in fields.values()): errors.append('Remove control characters.')
         if any(v.lstrip().startswith(('=','+','-','@')) for k,v in fields.items() if k!='phone'): errors.append('Remove formula-like cell values before importing.')
-        tags=lambda key:list(dict.fromkeys(t.strip() for t in fields.get(key,'').split(';') if t.strip()))
+        # CSV quoting/column boundaries have already been handled by csv.reader.
+        # Split only the two checkbox fields, never names, notes or raw CSV rows.
+        tags=lambda key:list(dict.fromkeys(t.strip() for t in re.split(r'[,;]',fields.get(key,'')) if t.strip()))
         qualifications=tags('qualifications');preferred=tags('preferred_roles')
-        if any(len(v)>200 for v in qualifications+preferred) or len(qualifications)>30 or len(preferred)>30: errors.append('Use up to 30 qualifications/preferred roles, each at most 200 characters, separated by semicolons.')
+        if any(len(v)>200 for v in qualifications+preferred) or len(qualifications)>30 or len(preferred)>30: errors.append('Use up to 30 qualifications/preferred roles, each at most 200 characters, separated by commas or semicolons.')
         duplicate=[]
         for identity,other_name,email,phone in seen:
             matching=[]

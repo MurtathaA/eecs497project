@@ -105,9 +105,10 @@ def own_fairness(organization_id,profile_id):
 @require_coordinator
 @limiter.limit('5 per minute;30 per hour')
 def import_upload(organization_id):
-    from ..services.importing import upload,FIELDS
+    from ..services.importing import upload,FIELDS,suggest_mapping
     row=upload(organization_id,current_user.id,request.get_json(silent=True))
-    return jsonify(id=row.id,headers=row.headers,sample=row.records[:5],fields=FIELDS),201
+    return jsonify(id=row.id,headers=row.headers,sample=row.records[:5],fields=FIELDS,
+                   suggested_mapping=suggest_mapping(row.headers)),201
 
 
 @bp.post('/organizations/<organization_id>/imports/<batch_id>/preview')
