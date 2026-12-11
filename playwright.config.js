@@ -4,6 +4,7 @@ import { defineConfig } from "@playwright/test";
 process.env.VD_E2E_PASSWORD ??= randomBytes(24).toString("hex");
 
 export default defineConfig({
+  outputDir:"test-results/browser",
   testDir: "./tests/browser",
   fullyParallel: true,
   use: { baseURL: "http://127.0.0.1:5173", trace: "retain-on-failure" },

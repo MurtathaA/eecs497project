@@ -38,7 +38,7 @@ def optimize(events, volunteers, groups, previous, retained, validate, *, reques
         return (*filled, sum((a['event_id'], a['volunteer_id']) in requested for a in values),
                 sum((a['event_id'], a['role_id'], a['volunteer_id']) in requested_roles for a in values),
                 sum(role_names[a['role_id']] in preferred[a['volunteer_id']] for a in values),
-                sum(credits.get(a['volunteer_id'], 0) for a in values if (a['event_id'], a['volunteer_id']) in requested),
+                sum((credits.get(a['event_id'],{}).get(a['volunteer_id'],0) if isinstance(credits.get(a['event_id']),dict) else credits.get(a['volunteer_id'],0)) for a in values if (a['event_id'], a['volunteer_id']) in requested),
                 -sum(work[v] ** 2 for v in people),
                 sum((a['event_id'], a['role_id'], a['volunteer_id']) in previous_keys for a in values))
 

@@ -80,7 +80,7 @@ test('duplicate registration shows a useful error without changing the account',
   await page.getByRole('link', { name: 'Create Account', exact: true }).click();
   await fillAccount(page, { ...account, email: account.email.toUpperCase() });
   await page.getByRole('button', { name: 'Create Account', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('An account with this email already exists');
+  await expect(page.getByRole('alert')).toContainText('Unable to create an account with these details');
   await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByLabel(/^Email/)).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByLabel(/^Name/)).toHaveValue(account.name);

@@ -2,7 +2,7 @@
 
 Volunteer Desk is a React, Vite, Flask and SQLAlchemy volunteer management application. It supports bounded local schedule optimization, publication-based fairness credits, registration and private invitations, recovery codes, CSV/XLSX importing, and published-data analytics. Email and SMS delivery are permanently disabled; no paid provider or AI API is required.
 
-**Start here:** [current feature, security, installation and demonstration guide](docs/final-features.md). Earlier sections below describe preserved milestones and the development prototype. The current migration head is `0011_final_features`; the feature guide supersedes earlier scheduling, credit and external-notification limitations. [Development and verification report](docs/development-report.md).
+**Start here:** [current feature, security, installation and demonstration guide](docs/final-features.md). Earlier sections below describe preserved milestones and the development prototype. The current migration head is `0012_ownership`; the feature guide supersedes earlier scheduling, credit and external-notification limitations. [Development and verification report](docs/development-report.md).
 
 The authenticated workspace now restores the Stage 2 sidebar, organization switcher,
 dashboard, event list/calendar, volunteer directory, and grayscale styling around

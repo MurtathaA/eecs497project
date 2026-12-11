@@ -3,7 +3,7 @@
 from flask import Blueprint, g, jsonify, request
 from flask_login import current_user
 
-from ..extensions import db
+from ..extensions import db, limiter
 from ..models import Organization, OrganizationMembership
 from ..services.authorization import require_authenticated, require_coordinator, require_membership
 from ..services.organizations import create_organization, edit_organization
@@ -15,7 +15,7 @@ def public_organization(organization):
     return {"id": organization.id, "name": organization.name,
             "description": organization.description, "timezone": organization.timezone,
             "location": organization.location, "email": organization.email, "phone": organization.phone,
-            "revision": organization.revision, "fairness_enabled": organization.fairness_enabled}
+            "revision": organization.revision, "fairness_enabled": organization.fairness_enabled, "owner_user_id": organization.owner_user_id}
 
 
 @bp.get("")
@@ -60,3 +60,12 @@ def create():
 def edit(organization_id):
     row = edit_organization(organization_id, request.get_json(silent=True))
     return jsonify(organization=public_organization(row))
+
+
+@bp.delete('/<organization_id>')
+@require_coordinator
+@limiter.limit('5 per minute;20 per hour')
+def remove(organization_id):
+    from ..services.organizations import delete_organization
+    delete_organization(organization_id,current_user.id,request.get_json(silent=True))
+    return '',204

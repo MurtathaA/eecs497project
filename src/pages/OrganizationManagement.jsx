@@ -17,7 +17,9 @@ const valuesOf = (organization = {}) => Object.fromEntries(definitions.map(([key
 
 export function Organizations() {
   const resource = useResource("/api/organizations");
+  const {state}=useLocation();
   return <>
+    {state?.notice&&<p role="status">{state.notice}</p>}
     <PageHeading eyebrow="YOUR WORKSPACE" title="Your organizations" actions={<Link className="button primary" to="/organizations/new">Create organization</Link>}>Select the community you're coordinating, or create a new organization.</PageHeading>
     <p className="actions"><Link className="button" to="/join">Join with an invitation</Link><Link className="button" to="/account/security">Save password recovery codes</Link></p>
     <ResourceState resource={resource}>
@@ -54,7 +56,7 @@ export function OrganizationCreate() {
 }
 export function OrganizationEdit() {
   const { organizationId, organization, membership, refreshOrganization } = useOutletContext();
-  return membership.role === "coordinator" ? <><OrganizationForm key={organizationId} organization={organization} onSaved={refreshOrganization} /><FairnessSettings organizationId={organizationId}/></> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>;
+  return membership.role === "coordinator" ? <><OrganizationForm key={organizationId} organization={organization} onSaved={refreshOrganization} /><FairnessSettings organizationId={organizationId}/><OrganizationDeletion organization={organization}/></> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>;
 }
 
 function OrganizationForm({ organization, onSaved }) {
@@ -113,4 +115,12 @@ function OrganizationForm({ organization, onSaved }) {
       </form>
     </section>
   </>;
+}
+
+function OrganizationDeletion({organization}){
+ const {client,user}=useAuth(),navigate=useNavigate();
+ const [name,setName]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);const pending=useRef(false);
+ if(organization.owner_user_id!==user.id)return <section className="panel"><h2>Organization deletion</h2><p>Only the recorded organization owner can permanently delete this organization. Organizations with ambiguous legacy ownership require an operator to verify ownership first.</p></section>;
+ async function remove(event){event.preventDefault();if(pending.current)return;pending.current=true;setBusy(true);setError('');try{const latest=await client.request(apiPath(organization.id));await client.request(apiPath(organization.id),{method:'DELETE',body:{name,password,confirm,revision:latest.organization.revision}});navigate('/organizations',{replace:true,state:{notice:'Organization permanently deleted. Your account and other organizations are preserved.'}});}catch(e){setError(e.message);}finally{setPassword('');setBusy(false);pending.current=false;}}
+ return <section className="panel deletion-panel"><h2>Permanently delete organization</h2><p>This permanently removes this organization's memberships, volunteers, contacts, availability, qualifications, events, requests, schedules, groups, invitations, imports, credit history and notifications. Your login account, recovery codes and other organizations are preserved. Historical backups may still contain this data.</p><form onSubmit={remove}><FormError error={error}/><Field label={`Type organization name: ${organization.name}`} required><input value={name} onChange={e=>setName(e.target.value)} required disabled={busy}/></Field><Field label="Confirm current password" required><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/></Field><label className="checkbox-list"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)} disabled={busy}/>I understand deletion is permanent</label><button disabled={busy||name!==organization.name||!confirm||!password}>{busy?'Deleting…':'Permanently delete organization'}</button></form></section>;
 }

@@ -108,8 +108,8 @@ def generate_draft(org,actor,payload,key):
         conflicts=[(a.id,b.id) for i,a in enumerate(event_rows) for b in event_rows[i+1:]
                    if (a.date==b.date and a.start_time<b.end_time and b.start_time<a.end_time)
                    or frozenset((a.id,b.id)) in context['exclusions']]
-        from .fairness import balances
-        credit_balances=balances(org) if db.session.get(Organization,org).fairness_enabled else {}
+        from .fairness import optimization_balances
+        credit_balances=optimization_balances(org,ids) if db.session.get(Organization,org).fairness_enabled else {}
         result,metadata=optimize([event_data(e) for e in event_rows],
             [{'id':v.id,'name':v.name,'preferred_roles':v.preferred_roles} for v in rows(VolunteerProfile,org)],
             [members[g.id] for g in context['groups'] if g.id in members],
@@ -120,7 +120,9 @@ def generate_draft(org,actor,payload,key):
         issues=validator(result)
         if issues: raise APIError(422,'assignment_validation','A feasible proposal could not be generated.',{'assignments':issues})
         metadata['fairness_enabled']=db.session.get(Organization,org).fairness_enabled
-        metadata['credit_balances']=credit_balances
+        metadata['event_credit_balances']=credit_balances
+        from .fairness import balances
+        metadata['credit_balances']=balances(org) if db.session.get(Organization,org).fairness_enabled else {}
         db.session.execute(db.update(ScheduleDraft).where(ScheduleDraft.id==row.id).values(optimizer_metadata=metadata).execution_options(synchronize_session=False))
         db.session.expire(row,['optimizer_metadata'])
         for value in result:db.session.add(ProposedAssignment(organization_id=org,draft_id=row.id,**value))

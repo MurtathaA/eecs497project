@@ -59,12 +59,19 @@ def apply_publication(org, draft, event_ids, assignments):
     if not db.session.get(Organization, org).fairness_enabled:
         # Disabled means no new awards/spending. Changes to previously evaluated
         # assignments still invalidate their old outcomes, preserving audit integrity.
-        previous={(a.event_id,a.role_id,a.volunteer_id) for a in db.session.scalars(db.select(PublishedAssignment).where(
-            PublishedAssignment.organization_id==org,PublishedAssignment.event_id.in_(event_ids)))}
-        current={(a['event_id'],a['role_id'],a['volunteer_id']) for a in assignments}
-        changed={a[0] for a in previous ^ current}
-        for outcome in db.session.scalars(db.select(CreditOutcome).where(CreditOutcome.organization_id==org,CreditOutcome.event_id.in_(changed))):
-            outcome.outcome='void'
+        context=validation_context(org,event_ids)
+        from .workflow import decisions
+        overrides=decisions(draft)
+        assigned={(a['event_id'],a['volunteer_id']) for a in assignments}
+        requests=defaultdict(set)
+        for r in db.session.scalars(db.select(VolunteerRequest).where(VolunteerRequest.organization_id==org,VolunteerRequest.status=='requested',VolunteerRequest.event_id.in_(event_ids))):
+            requests[r.event_id,r.volunteer_id].add(r.role_id)
+        for outcome in db.session.scalars(db.select(CreditOutcome).where(CreditOutcome.organization_id==org,CreditOutcome.event_id.in_(event_ids))):
+            key=(outcome.event_id,outcome.volunteer_id)
+            still_eligible=bool(requests[key]) and eligible_request(org,*key,requests[key],event_ids,context,overrides)
+            was_assigned=outcome.outcome=='assigned'
+            if not still_eligible or (outcome.outcome!='void' and was_assigned!=(key in assigned)):
+                outcome.outcome='void'
         db.session.flush()
         reconcile(org,'Schedule revision while fairness disabled')
         return
@@ -134,8 +141,37 @@ def credit_data(org, volunteer_id=None, *, offset=0):
     if volunteer_id: ledger=ledger.where(CreditTransaction.volunteer_id==volunteer_id)
     total=db.session.scalar(db.select(db.func.count()).select_from(ledger.subquery()))
     entries=db.session.scalars(ledger.order_by(CreditTransaction.created_at.desc(),CreditTransaction.id).offset(offset).limit(100)).all()
+    event_names=dict(db.session.execute(db.select(Event.id,Event.name).where(Event.organization_id==org,Event.id.in_({t.event_id for t in entries}))).all())
     return {'enabled':db.session.get(Organization,org).fairness_enabled,'explanation':EXPLANATION,
             'balances':[{'volunteer_id':p.id,'name':p.name,'balance':amounts.get(p.id,0)} for p in people],
             'transactions':[{'id':t.id,'volunteer_id':t.volunteer_id,'event_id':t.event_id,'delta':t.delta,
-                'balance_after':t.balance_after,'reason':t.reason,'created_at':t.created_at.isoformat()} for t in entries],
+                'balance_after':t.balance_after,'reason':t.reason,'event_name':event_names.get(t.event_id,'Event'),'created_at':t.created_at.isoformat()} for t in entries],
             'page':{'offset':offset,'total':total,'has_more':offset+len(entries)<total}}
+
+
+def optimization_balances(org,event_ids):
+    """Replay only other opportunities published before each event's first publication.
+
+    New events use all existing outcomes. No credit from a proposal is assumed.
+    Replaying (rather than subtracting a delta) also undoes dependent spending.
+    """
+    from ..models import ScheduleDraft,ScheduleDraftEvent
+    rows=db.session.scalars(db.select(CreditOutcome).where(CreditOutcome.organization_id==org)
+        .order_by(CreditOutcome.created_at,CreditOutcome.event_id,CreditOutcome.id)).all()
+    first=dict(db.session.execute(db.select(ScheduleDraftEvent.event_id,db.func.min(ScheduleDraft.published_at))
+        .join(ScheduleDraft,db.and_(ScheduleDraft.id==ScheduleDraftEvent.draft_id,ScheduleDraft.organization_id==org))
+        .where(ScheduleDraftEvent.organization_id==org,ScheduleDraft.status=='published')
+        .group_by(ScheduleDraftEvent.event_id)).all())
+    result={}
+    for event in event_ids:
+        amounts=Counter();cutoff=first.get(event)
+        for row in rows:
+            # Outcomes are inserted before their draft's published_at is saved.
+            # Compare publication timestamps so events in one batch cannot feed
+            # each other's regeneration with credits absent from that proposal.
+            published_at=first.get(row.event_id,row.created_at)
+            if row.event_id==event or (cutoff is not None and published_at>=cutoff):continue
+            if row.outcome=='earned':amounts[row.volunteer_id]+=1
+            elif row.outcome=='assigned':amounts[row.volunteer_id]-=min(1,amounts[row.volunteer_id])
+        result[event]=dict(amounts)
+    return result

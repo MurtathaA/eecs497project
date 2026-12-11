@@ -94,7 +94,11 @@ def own_fairness(organization_id,profile_id):
     from ..services.portal import profile
     from ..services.fairness import credit_data
     profile(organization_id,profile_id)
-    return jsonify(credit_data(organization_id,profile_id))
+    try:
+        offset=int(request.args.get('offset',0))
+        if not 0<=offset<=1000000:raise ValueError
+    except ValueError:raise APIError(422,'validation_error','Use a nonnegative history offset.') from None
+    return jsonify(credit_data(organization_id,profile_id,offset=offset))
 
 
 @bp.post('/organizations/<organization_id>/imports')

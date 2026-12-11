@@ -1,3 +1,28 @@
+# December 11 submission deployment
+
+Stay on the existing Render services. The supplied database expiry of December 13, 2026 is acceptable for the December 11 submission; permanent hosting and Docker validation are not prerequisites. No infrastructure migration or paid upgrade is requested.
+
+## Manual redeployment after corrections
+
+1. Review these changes and back up the current database through your authorized operator process. Do not reset or downgrade it.
+2. After explicit deployment authorization, deploy the reviewed backend revision to the existing API service. Its existing `render-start.sh` runs `flask db upgrade` once before Gunicorn; require head `0012_ownership` in startup logs. No new environment variable or dependency is needed.
+3. Deploy the matching frontend revision using the existing `npm ci --include=dev && npm run build` and static API rewrite.
+4. Keep existing PostgreSQL URI, Redis URI, SECRET_KEY, PUBLIC_ORIGIN, TRUSTED_HOSTS and TRUST_PROXY settings. Keep HTTPS, secure cookies, CSRF and fail-closed Redis controls enabled.
+5. Check `/api/health` and `/api/ready`, then the smoke checklist below. Owner migration backfills only unambiguous sole coordinators; inspect ambiguous organizations before assigning an owner manually.
+
+## Production smoke checklist
+
+- Startup migration succeeded; health and readiness succeed (database/schema/Redis checked).
+- Registration/login work; generic failed registration guidance does not disclose explicit existence.
+- Recovery reminder, generation, download, single-use reset and sign-in work.
+- Create a disposable organization; verify ownership and intentional deletion without losing the account or other organizations.
+- Import a small CSV/XLSX, review duplicates, create and accept a private invitation.
+- Save availability and requests, optimize/review/publish, inspect reports and confirmed assignments.
+- Regenerate the same event: no credit-driven swapping; disable fairness, replace another volunteer, and confirm untouched credits remain. Re-enable fairness and inspect history pagination.
+- Check mobile navigation/forms and printed/exported reports.
+
+Live Render checks have not been performed without credentials and explicit deployment permission. The following older runbook remains useful for the established infrastructure; its long-term hosting discussion is outside the current submission scope.
+
 # Volunteer Desk on Render
 
 **Budget decision (December 10, 2026):** this Blueprint is an evaluation configuration. Its expiring free PostgreSQL database cannot meet indefinite $0 operation. Use the [current self-hosted deployment and feature guide](final-features.md) for a durable option. No email or SMS provider is supported.

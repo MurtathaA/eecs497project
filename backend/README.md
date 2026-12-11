@@ -1,6 +1,6 @@
 # Volunteer Desk backend
 
-**Current release:** [final feature guide](../docs/final-features.md) and [development report](../docs/development-report.md). Migration head: `0011_final_features`. These supersede older milestone limitations below. External email/SMS delivery is disabled; provider variables have been removed.
+**Current release:** [final feature guide](../docs/final-features.md) and [development report](../docs/development-report.md). Migration head: `0012_ownership`. These supersede older milestone limitations below. External email/SMS delivery is disabled; provider variables have been removed.
 
 Flask serves the authenticated React coordinator application. The development-only
 prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.12 or later** is recommended and verified.
@@ -354,8 +354,8 @@ Successful registration returns HTTP 201 with the same `{user: ...}` DTO as logi
 The account and revocable session commit together, and the existing session lifecycle
 clears pre-login state and rotates the CSRF secret. The API client discards its old token
 before the next mutation. Neither password field nor the password hash is serialized or
-stored in browser storage. HTTP 422 returns field validation errors, 409 `email_exists`
-returns a duplicate-email error, and 429 includes Retry-After. The database's existing
+stored in browser storage. HTTP 422 returns field validation errors, 409 `registration_unavailable`
+returns generic account-creation guidance, and 429 includes Retry-After. The database's existing
 `uq_users_email` constraint handles concurrent duplicate requests without changing existing
 accounts, including inactive and legacy accounts.
 
@@ -1727,7 +1727,7 @@ The coordinator sidebar now opens a read-only reporting workspace with **Overvie
 **Volunteers**, **Fairness**, and **Notifications** sections. It reuses persisted events, staffing
 roles, current published assignments, request snapshots, volunteer/group/readiness records, existing
 group exceptions, and notification records/deliveries/attempts. No reporting tables, sample records,
-materialized copies, new migrations, or new dependencies are introduced. The schema head is now `0011_final_features`; see the current feature guide. The localStorage development prototype and the scheduling/delivery algorithms
+materialized copies, new migrations, or new dependencies are introduced. The schema head is now `0012_ownership`; see the current feature guide. The localStorage development prototype and the scheduling/delivery algorithms
 are unchanged.
 
 ### Controls and report types
@@ -1920,7 +1920,7 @@ npm run build
 ```
 
 Restart/deploy the backend and serve the rebuilt frontend through the existing same-origin setup.
-The migration head is 0011; no reset, reseed, or new provider configuration is needed. The
+The migration head is 0012; no reset, reseed, or new provider configuration is needed. The
 existing Render startup procedure and simulation-only installations remain supported.
 
 Verification commands: `.venv/bin/python -m pytest backend/tests`, `npm test`,

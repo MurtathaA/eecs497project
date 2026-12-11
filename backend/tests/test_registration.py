@@ -87,7 +87,7 @@ def test_existing_accounts_cannot_be_claimed_or_changed(auth_client, auth_app, e
         existing = db.session.scalar(db.select(User).where(User.email == email.strip().lower()))
         before = (existing.id, existing.display_name, existing.password_hash, existing.status)
     response = register(auth_client, email=email)
-    assert response.status_code == 409 and response.json["error"] == "email_exists"
+    assert response.status_code == 409 and response.json["error"] == "registration_unavailable"
     assert "email" in response.json["fields"]
     assert auth_client.get("/api/auth/me").status_code == 401
     with auth_app.app_context():

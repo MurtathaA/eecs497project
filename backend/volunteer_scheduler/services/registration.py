@@ -50,8 +50,8 @@ def validate_registration(payload):
 
 
 def _duplicate_email():
-    return APIError(409, "email_exists", "An account with this email already exists. Log in instead.",
-                    {"email": "An account with this email already exists. Log in instead."})
+    return APIError(409, "registration_unavailable", "Unable to create an account with these details. Try signing in or use a recovery code.",
+                    {"email": "Unable to create an account with these details. Try signing in or use a recovery code."})
 
 
 def register_account(payload):

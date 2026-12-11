@@ -42,7 +42,7 @@ export default function Register() {
       navigate(destination, { replace: true });
     } catch (failure) {
       setFields(failure.fields || {});
-      setError(failure.code === "email_exists" ? "An account with this email already exists. Log in instead."
+      setError(failure.code === "registration_unavailable" ? "Unable to create an account with these details. Try signing in or use a recovery code."
         : failure.code === "validation_error" ? "Check the highlighted account fields."
         : failure.status === 429 ? "Too many account creation attempts. Please wait before trying again."
         : message(failure));

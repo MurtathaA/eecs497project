@@ -1,3 +1,4 @@
+import RecoveryReminder from "./RecoveryReminder.jsx";
 import { useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/Auth.jsx";
@@ -49,7 +50,7 @@ export function EntryFrame() {
       <Link className="brand" to="/organizations"><span className="brand-mark" aria-hidden="true">V</span><span>Volunteer Desk<small>YOUR ORGANIZATIONS</small></span></Link>
       {auth.status === "authenticated" && <div className="entry-account"><span>{auth.user.display_name}</span><Link to="/account/security">Account security</Link><Link to="/join">Join organization</Link><SignOut compact /></div>}
     </header>
-    <main id="main-content" className="entry-main" tabIndex={-1}><Outlet /></main>
+    <main id="main-content" className="entry-main" tabIndex={-1}><RecoveryReminder/><Outlet /></main>
     <footer><span>EECS 497 · Volunteer coordination</span><span>Changes are saved to your organization's workspace.</span></footer>
   </div>;
 }
@@ -81,7 +82,7 @@ export default function CoordinatorShell() {
       </aside>
       <div className="workspace">
         <header className="topbar"><div><span className="topbar-label">CURRENT ORGANIZATION</span><strong>{organization.data.organization.name}</strong></div><Link className="button compact" to="/organizations">Switch organization</Link><span className="demo-tag">{role === "coordinator" ? "Coordinator" : "Volunteer"}</span><span className="account-name">{auth.user.display_name}</span><Link className="button compact" to="/account/security">Account security</Link><SignOut compact /></header>
-        <main id="main-content" tabIndex={-1}><Outlet key={organizationId} context={{ organizationId, organization: organization.data.organization, membership: membership.data.membership, refreshOrganization: organization.retry }} /></main>
+        <main id="main-content" tabIndex={-1}><RecoveryReminder/><Outlet key={organizationId} context={{ organizationId, organization: organization.data.organization, membership: membership.data.membership, refreshOrganization: organization.retry }} /></main>
         <footer><span>{organization.data.organization.name} · {role === "coordinator" ? "Coordinator" : "Member"} workspace</span><span>Changes are saved to the server.</span></footer>
       </div>
     </div>;

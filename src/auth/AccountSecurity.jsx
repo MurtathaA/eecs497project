@@ -5,21 +5,24 @@ import { useResource, ResourceState } from '../api/resources.jsx';
 import { PageHeading, Field, FormError } from '../components/UI.jsx';
 
 export function AccountSecurity() {
+  const [params]=useSearchParams();
+  const candidate=params.get("next");
+  const next=candidate?.startsWith("/organizations")||candidate?.startsWith("/join?")?candidate:"/organizations";
   const { client } = useAuth(), status = useResource('/api/auth/recovery-codes');
   const [password,setPassword] = useState(''), [codes,setCodes] = useState([]), [error,setError] = useState(''), [busy,setBusy] = useState(false);
   const pending = useRef(false);
   async function generate(event) {
     event.preventDefault(); if (pending.current) return;
     pending.current=true;setBusy(true);setError('');setCodes([]);
-    try { const result=await client.request('/api/auth/recovery-codes',{method:'POST',body:{password}});setCodes(result.codes);status.retry(); }
+    try { const result=await client.request('/api/auth/recovery-codes',{method:'POST',body:{password}});setCodes(result.codes);status.retry();window.dispatchEvent(new Event("recovery-codes-changed")); }
     catch (failure) { setError(failure.message); }
     finally {setPassword('');setBusy(false);pending.current=false;}
   }
-  return <><PageHeading title="Account security">Recovery codes let you reset a forgotten password without email or text messages.</PageHeading><Link to="/organizations">Your organizations</Link><FormError error={error}/>
+  return <><PageHeading title="Account security">Recovery codes let you reset a forgotten password without email or text messages.</PageHeading><Link to={next}>Continue to your workspace or invitation</Link><FormError error={error}/>
     <section className="panel"><ResourceState resource={status}><p>You have {status.data?.remaining} unused recovery codes.</p></ResourceState><p>Save your codes somewhere secure outside this account. Each code can be used once. Generating a new set immediately invalidates all older codes.</p><p>If you lose both your password and your recovery codes, Volunteer Desk cannot restore access. A coordinator cannot reset your global account.</p>
       <form onSubmit={generate}><Field label="Current password" required><input type="password" autoComplete="current-password" maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/></Field><button className="primary" disabled={busy}>{busy?'Generating…':'Generate new recovery codes'}</button></form>
     </section>
-    {codes.length>0&&<section className="panel" aria-live="polite"><h2>Save these recovery codes now</h2><p>These codes are displayed only when issued. Treat them like passwords.</p><ul className="recovery-codes">{codes.map(code=><li key={code}><code>{code}</code></li>)}</ul><button onClick={()=>{const url=URL.createObjectURL(new Blob([codes.join('\n')+'\n'],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='volunteer-desk-recovery-codes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download recovery codes</button><button onClick={()=>setCodes([])}>I saved my codes · hide them</button></section>}
+    {codes.length>0&&<section className="panel" aria-live="polite"><h2>Save these recovery codes now</h2><p>These codes are displayed only when issued. Treat them like passwords.</p><ul className="recovery-codes">{codes.map(code=><li key={code}><code>{code}</code></li>)}</ul><button onClick={()=>{const url=URL.createObjectURL(new Blob([codes.join('\n')+'\n'],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='volunteer-desk-recovery-codes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download recovery codes</button><button onClick={async()=>{try{await navigator.clipboard.writeText(codes.join("\n"));}catch{setError("Copy was unavailable. Use Download recovery codes instead.");}}}>Copy recovery codes</button><button onClick={()=>setCodes([])}>I saved my codes · hide them</button></section>}
   </>;
 }
 

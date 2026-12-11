@@ -345,6 +345,6 @@ def test_migration_populated_readiness_and_guarded_downgrade(tmp_path):
     result=runner.invoke(args=['db','downgrade','0006_readiness']);assert result.exit_code!=0
     with app.app_context():
         assert db.session.get(SchedulingGroup,'g').name=='Keep group'
-        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0011_final_features'
+        assert db.session.execute(text('SELECT version_num FROM alembic_version')).scalar_one()=='0012_ownership'
         assert db.session.execute(text('PRAGMA foreign_key_check')).all()==[]
         db.session.remove();db.engine.dispose()

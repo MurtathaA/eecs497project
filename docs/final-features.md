@@ -1,5 +1,7 @@
 # Volunteer Desk final feature guide
 
+**Submission scope, December 11, 2026:** remain on the current Render evaluation deployment (database expiry December 13 is acceptable). Long-term hosting and Docker verification are out of scope. Apply migration `0012_ownership`; see [final corrections report](final-corrections-report.md).
+
 This guide describes the current authenticated application and supersedes earlier milestone descriptions of greedy scheduling, unavailable priority credits, or external notification delivery. The Stage 2 design and localStorage development prototype remain available. Production uses the existing React/Flask/SQLAlchemy session and organization boundaries.
 
 ## Installation and demonstration
@@ -38,7 +40,7 @@ The objective is lexicographic, not a weighted sum:
 1. Hard feasibility.
 2. Filled positions at High priority events, then Medium, then Low. This also maximizes total coverage once higher levels are fixed.
 3. Fulfilled requested events, then requested roles, then preferred role names.
-4. Sum of priority credits for assigned requesters, only when enabled.
+4. Event-aware priority credits for assigned requesters, only when enabled (see corrected policy below).
 5. Minimize squared workload, including commitments outside the selection.
 6. Retain exact existing volunteer/role/event placements when earlier objectives tie.
 
@@ -75,7 +77,7 @@ Possession of a link authorizes the selected profile grants. Share it privately 
 
 Users generate eight 128-bit recovery codes after confirming their current password in Account security. Only digests are stored. Codes appear only in that response and can be downloaded locally; do not put them in shared screenshots or source control. Regeneration invalidates the previous set, including unused codes. A conditional update consumes a code atomically in the same transaction as the password reset. Account locks serialize regeneration and reset. The existing scrypt password policy (12–128 characters), CSRF/origin protection and all-session credential revocation remain in place.
 
-Recovery uses generic errors for wrong/missing/inactive accounts, invalid/used codes and invalid reset details. Login/recovery/invitation/import routes are rate limited; Redis is mandatory for fail-closed shared production quotas. Public registration retains the existing explicit duplicate-email error and automatic sign-in; account availability can therefore be observed through registration despite throttling. This is a known privacy limitation, not email verification. Losing both password and codes has no self-service bypass. Coordinators cannot reset a global account through their organization role.
+Recovery uses generic errors for wrong/missing/inactive accounts, invalid/used codes and invalid reset details. Login/recovery/invitation/import routes are rate limited; Redis is mandatory for fail-closed shared production quotas. Public registration now uses generic account-creation guidance rather than stating that an email exists. Automatic sign-in and differing success/failure responses still allow account-availability inference despite throttling. This is a known privacy limitation, not email verification. Losing both password and codes has no self-service bypass. Coordinators cannot reset a global account through their organization role.
 
 Passwords, recovery codes and invitation tokens must not appear in logs. Gunicorn logs omit query strings, headers and request bodies. Links use a URL fragment, and consumption uses a CSRF-protected POST. Existing database parameter hiding and no-store API headers are preserved.
 
@@ -167,4 +169,20 @@ SQLALCHEMY_DATABASE_URI=sqlite:////tmp/volunteer-migration-check.sqlite3 \
 git diff --check
 ```
 
-New tests cover optimizer alternatives versus exhaustive small instances, deterministic ordering, limits, priority/credits, ledger publication/revisions/cancellation/disabled policy, rollback, invitation profile scoping/expiry/revocation/single use/concurrency, password recovery/regeneration/session revocation/concurrency, CSV/XLSX parsing and archive attacks, explicit duplicate handling, import rollback/stale previews, exact reporting, profile editing authorization, and complete browser workflows at desktop/tablet/mobile sizes. Provider transport tests were updated to verify the intentionally retired functionality cannot send; migration-head assertions now expect 0011. Existing operational workflows and validation tests remain in the suite.
+New tests cover optimizer alternatives versus exhaustive small instances, deterministic ordering, limits, priority/credits, ledger publication/revisions/cancellation/disabled policy, rollback, invitation profile scoping/expiry/revocation/single use/concurrency, password recovery/regeneration/session revocation/concurrency, CSV/XLSX parsing and archive attacks, explicit duplicate handling, import rollback/stale previews, exact reporting, profile editing authorization, and complete browser workflows at desktop/tablet/mobile sizes. Provider transport tests were updated to verify the intentionally retired functionality cannot send; migration-head assertions now expect 0012. Existing operational workflows and validation tests remain in the suite.
+
+## December 11 corrections: ownership, fairness, onboarding and history
+
+New organizations record their creator as owner. Migration 0012 assigns an existing organization only when it has exactly one active coordinator membership; ambiguous organizations retain a null owner and cannot be deleted through the UI. An operator must review the active coordinator identities and explicitly set `organizations.owner_user_id` for ambiguous cases, using authenticated database administration and an audited backup procedure. There is no public ownership-claim endpoint.
+
+Organization Settings provides an owner-only permanent deletion form requiring the exact organization name, current password and confirmation. The backend rechecks ownership and revision under the organization writer lock, deletes scoped tables in reverse foreign-key order in one transaction, and preserves global users, credentials, sessions, recovery codes and all other organizations. Foreign keys protect against concurrent child insertion; conflicts roll back. Backup copies are not guaranteed to be erased.
+
+Optimization now replays historical credit decisions separately for each selected event. For an already published event it uses only OTHER events' outcomes whose events were first published before that event's first publication timestamp, applying +1 for earned decisions and spending at most the replayed balance for assigned decisions. Events first published at or after the cutoff, including events in the same publication batch, are excluded. Legacy outcomes without a saved publication timestamp use outcome creation time. New events use all existing other-event outcomes. Drafts never contribute hypothetical credits. This restores credits spent on the event itself and excludes credits earned from missing that same event. Simultaneous selection never changes this rule: an existing and a new event can deliberately use different balance maps. `optimizer_metadata.event_credit_balances` records the exact map; `credit_balances` is the current balance snapshot for display. Historical corrections change the replayed inputs legitimately; changed availability, requests, role requirements and manual controls can still alter assignments. The objective hierarchy remains unchanged.
+
+While disabled, an existing volunteer/event outcome is voided only if its eligible request is no longer established or its own assigned/unassigned outcome changed. Replacing a different volunteer no longer erases an unaffected missed-request credit. No new outcomes are created while disabled. Cancellation, withdrawal and dependent-spending replay continue to produce append-only corrections with nonnegative balances.
+
+The volunteer dashboard alone shows a short Earn / Use / Get priority explanation and a prominent balance. Disabled organizations show preserved balances and a short disabled notice. Expand My credit history to page through 100 transactions at a time using Previous/More controls, with event names, dates, signed changes, balance after and reasons. Other profiles and organizations remain inaccessible. Status/error/empty states use the existing resource component.
+
+After registration, a visible account recovery reminder offers setup or deferral, including on invitation journeys. Setup confirms the password, displays newly generated codes once and permits copy/download. The reminder is refreshed after issuance and disappears when unused codes exist; deferral is in memory only and can remind again in a later workspace visit. No codes or passwords are persisted to browser storage. The return link preserves the pending invitation/workspace path.
+
+Standard browser artifacts use `test-results/browser`; built-frontend artifacts use `test-results/production`. These ignored directories no longer erase each other's output. Required responsive checks include 375, 768 and 1440 pixels. This testing is not a complete WCAG or screen-reader certification.

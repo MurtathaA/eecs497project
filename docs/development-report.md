@@ -1,4 +1,6 @@
-# Volunteer Desk final development report
+# Volunteer Desk previous-phase development report
+
+**December 11 corrections:** [current issue-resolution, testing and submission report](final-corrections-report.md) supersedes the prior-phase limitations and policies below. Render expiry December 13 is accepted for this submission; long-term hosting is out of scope.
 
 Date: December 10, 2026. This report covers repository implementation and local verification. It does not claim a live cloud deployment or a Docker/PostgreSQL infrastructure test.
 

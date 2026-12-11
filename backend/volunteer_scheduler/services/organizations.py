@@ -42,7 +42,7 @@ def validate_organization(payload, *, updating=False):
 def create_organization(payload, user_id):
     values = validate_organization(payload)
     try:
-        organization = Organization(**values)
+        organization = Organization(owner_user_id=user_id, **values)
         db.session.add(organization)
         db.session.flush()
         membership = OrganizationMembership(organization_id=organization.id, user_id=user_id,
@@ -87,3 +87,31 @@ def edit_organization(organization_id, payload):
     except Exception:
         db.session.rollback()
         raise
+
+
+def delete_organization(identity, actor, payload):
+    from .scheduling_inputs import lock_inputs
+    from .authentication import verify_credentials
+    from ..models import User
+    if not isinstance(payload,dict) or set(payload)!={'name','password','revision','confirm'}:
+        raise APIError(422,'validation_error','Type the organization name and confirm your password and permanent deletion.')
+    try:
+        org=lock_inputs(identity)
+        if org is None: raise APIError(404,'not_found','Resource not found.')
+        if org.owner_user_id!=actor: raise APIError(403,'forbidden','Only the organization owner can delete it.')
+        if payload['confirm'] is not True or payload['name']!=org.name or type(payload['revision']) is not int or payload['revision']!=org.revision:
+            raise APIError(409,'confirmation_required','Reload settings and type the exact current organization name.')
+        user=db.session.get(User,actor)
+        password=payload['password']
+        if not isinstance(password,str) or len(password)>128 or verify_credentials(user.email,password) is None:
+            raise APIError(403,'reauthentication_failed','Your current password was not accepted.')
+        # Reverse FK order covers every scoped child table; global identities and
+        # their credentials/sessions/recovery codes have no organization column.
+        for table in reversed(db.metadata.sorted_tables):
+            if table.name!='organizations' and 'organization_id' in table.c:
+                db.session.execute(table.delete().where(table.c.organization_id==identity))
+        db.session.execute(Organization.__table__.delete().where(Organization.id==identity))
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback();raise APIError(409,'deletion_conflict','The organization changed during deletion. No data was deleted; reload and try again.') from None
+    except Exception: db.session.rollback();raise
