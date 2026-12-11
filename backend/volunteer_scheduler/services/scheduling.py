@@ -25,20 +25,22 @@ def input_snapshot(org):
     fields = {
         VolunteerRequest: ("id", "event_id", "role_id", "volunteer_id", "status", "revision"),
         EventExclusion: ("id", "event_id", "other_event_id"),
-        VolunteerProfile: ("id", "revision", "status"), Event: ("id", "revision", "date", "start_time", "end_time", "status", "priority"),
+        VolunteerProfile: ("id", "revision", "status", "preferred_roles"), Event: ("id", "revision", "date", "start_time", "end_time", "status", "priority"),
         EventRole: ("id", "event_id", "name", "required_count", "eligibility_description", "eligibility_reviewed"),
         AvailabilityDay: ("id", "volunteer_id", "weekday", "date"), AvailabilityInterval: ("id", "day_id", "start_time", "end_time"),
         Qualification: ("id", "revision"), VolunteerQualification: ("id", "volunteer_id", "qualification_id"), RoleQualification: ("id", "role_id", "qualification_id"),
         SchedulingGroup: ("id", "revision", "archived_at"), SchedulingGroupMember: ("id", "group_id", "volunteer_id"),
         PublishedAssignment: ("id", "event_id", "role_id", "volunteer_id", "source_draft_id"),
     }
-    result = {"timezone": db.session.scalar(db.select(Organization.timezone).where(Organization.id == org))}
+    result = {"timezone": db.session.scalar(db.select(Organization.timezone).where(Organization.id == org)), "fairness_enabled": db.session.get(Organization, org).fairness_enabled}
     for model, keys in fields.items():
         rows = db.session.scalars(db.select(model).where(model.organization_id == org).order_by(model.id).execution_options(populate_existing=True)).all()
         result[model.__tablename__] = [[getattr(row, key) for key in keys] for row in rows]
     rows = db.session.scalars(db.select(GroupSeparationOverride).where(GroupSeparationOverride.organization_id == org,
         GroupSeparationOverride.stage == "published").order_by(GroupSeparationOverride.id).execution_options(populate_existing=True)).all()
     result["published_overrides"] = [[row.id, row.group_id, row.event_id, row.member_ids, row.present_volunteer_ids, row.revoked_at] for row in rows]
+    from .fairness import balances
+    result['priority_credit_balances'] = balances(org) if result['fairness_enabled'] else {}
     return json.loads(json.dumps(result, sort_keys=True, default=str))
 
 
@@ -89,21 +91,17 @@ def publication_context(org, event_ids):
     return retained, decisions
 
 
-def validate_assignments(org, assignments, event_ids, *, include_published=True, overrides=()):
+def validate_assignments(org, assignments, event_ids, *, include_published=True, overrides=(), context=None):
     """Evaluate explicit proposals against eligibility, capacity, conflicts, and groups."""
     issues = []
     def issue(code, message, **details): issues.append({"code": code, "message": message, **details})
     if not isinstance(assignments, list) or len(assignments) > 10000:
         return [{"code": "invalid_assignments", "message": "Provide at most 10000 assignment objects."}]
-    events = {row.id: row for row in db.session.scalars(db.select(Event).where(Event.organization_id == org).execution_options(populate_existing=True))}
-    roles = {row.id: row for row in db.session.scalars(db.select(EventRole).where(EventRole.organization_id == org).execution_options(populate_existing=True))}
-    volunteers = {row.id: row for row in db.session.scalars(db.select(VolunteerProfile).where(VolunteerProfile.organization_id == org).execution_options(populate_existing=True))}
-    qualification_map = {row.id: row for row in db.session.scalars(db.select(Qualification).where(Qualification.organization_id == org).execution_options(populate_existing=True))}
-    held, required = defaultdict(set), defaultdict(list)
-    for item in db.session.scalars(db.select(VolunteerQualification).where(VolunteerQualification.organization_id == org)): held[item.volunteer_id].add(item.qualification_id)
-    for item in db.session.scalars(db.select(RoleQualification).where(RoleQualification.organization_id == org)): required[item.role_id].append(qualification_map[item.qualification_id])
-    retained, _ = publication_context(org, event_ids) if include_published else ([], [])
-    normalized, days = [], {}
+    if context is None:
+        context = validation_context(org, event_ids, include_published=include_published)
+    events, roles, volunteers, held, required, retained = (context[k] for k in ('events','roles','volunteers','held','required','retained'))
+    normalized = []
+    days = context['days'] if context is not None else {}
     for index, item in enumerate(assignments):
         if not isinstance(item, dict) or set(item) != {"event_id", "role_id", "volunteer_id"} or any(not isinstance(value, str) for value in item.values()):
             issue("invalid_assignment", "Use event_id, role_id, and volunteer_id only.", index=index); continue
@@ -123,25 +121,24 @@ def validate_assignments(org, assignments, event_ids, *, include_published=True,
     counts = Counter((item["event_id"], item["role_id"]) for item in all_rows)
     people = Counter((item["event_id"], item["volunteer_id"]) for item in all_rows)
     for (event_id, role_id), count in counts.items():
-        if role_id in roles and count > roles[role_id].required_count: issue("capacity", "Required role capacity exceeded.", event_id=event_id, role_id=role_id)
+        if event_id in event_ids and role_id in roles and count > roles[role_id].required_count: issue("capacity", "Required role capacity exceeded.", event_id=event_id, role_id=role_id)
     for (event_id, volunteer_id), count in people.items():
-        if count > 1: issue("duplicate_position", "One volunteer may fill only one position in an event.", event_id=event_id, volunteer_id=volunteer_id)
-    exclusions = {frozenset((row.event_id,row.other_event_id)) for row in db.session.scalars(db.select(EventExclusion).where(EventExclusion.organization_id == org))}
+        if event_id in event_ids and count > 1: issue("duplicate_position", "One volunteer may fill only one position in an event.", event_id=event_id, volunteer_id=volunteer_id)
+    exclusions = context['exclusions']
     commitments = defaultdict(list)
     for item in all_rows:
         commitments[item["volunteer_id"]].append(item)
     for rows in commitments.values():
         for index, left in enumerate(rows):
             for right in rows[index + 1:]:
-                if left["event_id"] == right["event_id"]: continue
+                if left["event_id"] == right["event_id"] or (left["event_id"] not in event_ids and right["event_id"] not in event_ids): continue
                 if frozenset((left["event_id"],right["event_id"])) in exclusions:
                     issue("event_exclusion", "Volunteer cannot serve both explicitly excluded events.", volunteer_id=left["volunteer_id"], event_id=left["event_id"])
                 first, second = events.get(left["event_id"]), events.get(right["event_id"])
                 if first and second and first.date == second.date and first.start_time < second.end_time and second.start_time < first.end_time:
                     issue("overlap", "Volunteer has overlapping event commitments.", volunteer_id=left["volunteer_id"], event_id=left["event_id"], other_event_id=right["event_id"])
-    group_members = defaultdict(set)
-    for item in db.session.scalars(db.select(SchedulingGroupMember).where(SchedulingGroupMember.organization_id == org)): group_members[item.group_id].add(item.volunteer_id)
-    for group in db.session.scalars(db.select(SchedulingGroup).where(SchedulingGroup.organization_id == org, SchedulingGroup.archived_at.is_(None))):
+    group_members = context['group_members']
+    for group in context['groups']:
         for event_id in set(event_ids):
             present = {item["volunteer_id"] for item in normalized if item["event_id"] == event_id} & group_members[group.id]
             if present and present != group_members[group.id]:
@@ -160,7 +157,7 @@ def save_proposal(org, identity, expected_revision, assignments, actor_id, *, co
         if row.status != "draft" or draft_is_stale(row):
             raise APIError(409, "stale_inputs", "Scheduling inputs changed. A new draft is required.")
         result = db.session.execute(db.update(ScheduleDraft).where(ScheduleDraft.organization_id == org, ScheduleDraft.id == identity,
-            ScheduleDraft.revision == expected_revision, ScheduleDraft.status == "draft").values(revision=expected_revision + 1).execution_options(synchronize_session=False))
+            ScheduleDraft.revision == expected_revision, ScheduleDraft.status == "draft").values(revision=expected_revision + 1, optimizer_metadata={"status":"manual","proven_optimal":False,"algorithm":"coordinator_adjustment"}).execution_options(synchronize_session=False))
         if result.rowcount != 1: raise APIError(409, "stale_revision", "This draft changed. Reload before saving.")
         event_ids = db.session.scalars(db.select(ScheduleDraftEvent.event_id).where(ScheduleDraftEvent.organization_id == org, ScheduleDraftEvent.draft_id == identity)).all()
         decisions = db.session.scalars(db.select(GroupSeparationOverride).where(GroupSeparationOverride.organization_id == org,
@@ -195,3 +192,26 @@ def foundation_status(org):
         "draft_count": db.session.scalar(db.select(db.func.count()).select_from(ScheduleDraft).where(ScheduleDraft.organization_id == org, ScheduleDraft.status == "draft")),
         "published_assignment_count": len(published), "published_needs_review": bool(published_issues), "published_issues": published_issues,
         "drafts": [{"id": row.id, "revision": row.revision, "stale": draft_is_stale(row, snapshot)} for row in drafts]}
+
+
+def validation_context(org, event_ids, *, include_published=True):
+    events = {row.id: row for row in db.session.scalars(db.select(Event).where(Event.organization_id == org).execution_options(populate_existing=True))}
+    roles = {row.id: row for row in db.session.scalars(db.select(EventRole).where(EventRole.organization_id == org).execution_options(populate_existing=True))}
+    volunteers = {row.id: row for row in db.session.scalars(db.select(VolunteerProfile).where(VolunteerProfile.organization_id == org).execution_options(populate_existing=True))}
+    qualification_map = {row.id: row for row in db.session.scalars(db.select(Qualification).where(Qualification.organization_id == org).execution_options(populate_existing=True))}
+    held, required = defaultdict(set), defaultdict(list)
+    for item in db.session.scalars(db.select(VolunteerQualification).where(VolunteerQualification.organization_id == org)): held[item.volunteer_id].add(item.qualification_id)
+    for item in db.session.scalars(db.select(RoleQualification).where(RoleQualification.organization_id == org)): required[item.role_id].append(qualification_map[item.qualification_id])
+    retained, _ = publication_context(org, event_ids) if include_published else ([], [])
+    group_members = defaultdict(set)
+    for item in db.session.scalars(db.select(SchedulingGroupMember).where(SchedulingGroupMember.organization_id == org)):
+        group_members[item.group_id].add(item.volunteer_id)
+    groups = list(db.session.scalars(db.select(SchedulingGroup).where(SchedulingGroup.organization_id == org, SchedulingGroup.archived_at.is_(None))))
+    from sqlalchemy.orm import selectinload
+    days = defaultdict(list)
+    for day in db.session.scalars(db.select(AvailabilityDay).where(AvailabilityDay.organization_id==org)
+                    .options(selectinload(AvailabilityDay.intervals)).execution_options(populate_existing=True)):
+        days[day.volunteer_id].append(day)
+    exclusions = {frozenset((r.event_id,r.other_event_id)) for r in db.session.scalars(db.select(EventExclusion).where(EventExclusion.organization_id == org))}
+    return dict(events=events, roles=roles, volunteers=volunteers, held=held, required=required, retained=retained,
+                days=days, groups=groups, group_members=group_members, exclusions=exclusions)

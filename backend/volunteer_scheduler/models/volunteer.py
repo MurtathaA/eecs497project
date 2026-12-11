@@ -48,6 +48,8 @@ class VolunteerProfile(NameMixin, RecordMixin, db.Model):
     contact_account_id = db.Column(db.String(36), nullable=True)
     email = db.Column(db.String(320))
     phone = db.Column(db.String(40))
+    notes = db.Column(db.Text)
+    preferred_roles = db.Column(db.JSON, nullable=False, default=list, server_default="[]")
     email_notifications = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     sms_notifications = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     status = db.Column(db.String(20), nullable=False, default="active", server_default="active")

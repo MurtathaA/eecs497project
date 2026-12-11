@@ -103,4 +103,4 @@ with tempfile.TemporaryDirectory(prefix='volunteer-browser-tests-') as temporary
             db.session.add(day);db.session.flush()
             db.session.add(AvailabilityInterval(organization_id='portal-org',day_id=day.id,start_time=time(8),end_time=time(18)))
         db.session.commit()
-    app.run(host='127.0.0.1', port=5058, debug=False, use_reloader=False)
+    app.run(host='127.0.0.1', port=int(os.environ.get('VD_E2E_PORT','5058')), debug=False, use_reloader=False)

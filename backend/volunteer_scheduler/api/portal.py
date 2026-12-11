@@ -14,10 +14,10 @@ def profiles(organization_id):
     return jsonify(profiles=[{'id':v.id,'name':v.name,'status':v.status} for v in portal.profiles(organization_id)])
 
 
-@bp.get('/portal/profiles/<profile_id>')
+@bp.route('/portal/profiles/<profile_id>',methods=['GET','PATCH'])
 @require_membership()
 def dashboard(organization_id,profile_id):
-    return jsonify(portal.dashboard(organization_id,profile_id))
+    return jsonify(portal.edit_profile(organization_id,profile_id,request.get_json(silent=True)) if request.method=='PATCH' else portal.dashboard(organization_id,profile_id))
 
 
 @bp.get('/portal/profiles/<profile_id>/opportunities')

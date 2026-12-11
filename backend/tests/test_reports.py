@@ -137,9 +137,9 @@ def test_participation_inactive_history_fairness_and_request_snapshots(reporter)
     assert report['summary']['average_assignments']==0.75 and report['summary']['median_assignments']==0.5
     assert report['summary']['distribution']==[{'assignments':0,'volunteers':2},{'assignments':1,'volunteers':1},{'assignments':2,'volunteers':1}]
     assert report['summary']['current_rule_eligible_volunteers']==2
-    assert report['summary']['priority_credits']['supported'] is False
-    assert report['summary']['priority_credits']['enabled'] is None
-    assert all(r['priority_credits'] is None for r in report['rows'])
+    assert report['summary']['priority_credits']['supported'] is True
+    assert report['summary']['priority_credits']['enabled'] is False
+    assert all(r['priority_credits'] == 0 for r in report['rows'])
     all_time=get(reporter,'fairness','period=all')
     assert all_time['summary']['average_assignments']==1.25 and all_time['summary']['median_assignments']==1.5
     assert next(r for r in all_time['rows'] if r['id']=='p3')['preferences']['percentage'] is None

@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, SessionGate, useAuth } from "./auth/Auth.jsx";
+import { AccountSecurity, RecoverAccount, JoinOrganization } from "./auth/AccountSecurity.jsx";
+import { Invitations, VolunteerImport } from "./pages/FeatureManagement.jsx";
 import Register from "./auth/Register.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import Reports from "./pages/Reports.jsx";
@@ -23,8 +25,10 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [error, setError] = useState("");
+  const [loginParams] = useSearchParams();
+  const join = loginParams.get("join");
   const intended = location.state?.from;
-  const destination = typeof intended === "string" && (intended === "/organizations" || intended.startsWith("/organizations/")) ? intended : "/organizations";
+  const destination = join ? `/join?code=${encodeURIComponent(join)}` : typeof intended === "string" && (intended === "/organizations" || intended.startsWith("/organizations/")) ? intended : "/organizations";
   async function submit(event) {
     event.preventDefault();
     if (pending.current) return;
@@ -42,7 +46,8 @@ function Login() {
       <Field label="Password" required><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={busy} /></Field>
       <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
     </form>
-    <p>New to Volunteer Desk? <Link className="button" to="/register">Create Account</Link></p>
+    <p><Link to="/recover">Forgot your password? Use a recovery code</Link></p>
+    <p>New to Volunteer Desk? <Link className="button" to={join ? `/register?join=${encodeURIComponent(join)}` : "/register"}>Create Account</Link></p>
   </section>}</SessionGate>;
 }
 
@@ -52,9 +57,12 @@ export default function App() {
       <Route element={<EntryFrame />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/recover" element={<RecoverAccount />} />
+        <Route path="/join" element={<JoinOrganization />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/organizations" element={<Organizations />} />
           <Route path="/organizations/new" element={<OrganizationCreate />} />
+          <Route path="/account/security" element={<AccountSecurity />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute />}>
@@ -65,6 +73,8 @@ export default function App() {
           <Route element={<RosterLayout />}>
             <Route path="notifications" element={<Notifications />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="invitations" element={<Invitations />} />
+            <Route path="imports" element={<VolunteerImport />} />
             <Route path="groups" element={<GroupDirectory />} />
             <Route path="groups/new" element={<GroupEditor />} />
             <Route path="groups/:groupId" element={<GroupDetail />} />

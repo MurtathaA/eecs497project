@@ -1,0 +1,5 @@
+# Local HTTPS without a domain or external certificate provider.
+localhost {
+    tls internal
+    reverse_proxy app:10000
+}

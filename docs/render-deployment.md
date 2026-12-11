@@ -1,5 +1,7 @@
 # Volunteer Desk on Render
 
+**Budget decision (December 10, 2026):** this Blueprint is an evaluation configuration. Its expiring free PostgreSQL database cannot meet indefinite $0 operation. Use the [current self-hosted deployment and feature guide](final-features.md) for a durable option. No email or SMS provider is supported.
+
 This guide deploys the existing Vite/React frontend, Flask/Gunicorn API, PostgreSQL,
 and Redis-compatible rate-limit store with the root `render.yaml`. No live deployment
 is performed by adding these files. Review and deploy manually from your own Render account.
@@ -127,7 +129,7 @@ target on its actual public HTTPS endpoint and repeat the cookie/CSRF smoke chec
 | API `PORT` | Render default | Gunicorn binds `0.0.0.0:$PORT` (fallback 10000) |
 | API `LOGIN_RATE_LIMIT` | Optional; default `10 per minute;100 per hour` | Shared Redis counters, no outage fallback |
 | API `REGISTRATION_RATE_LIMIT` | Optional; default `5 per minute;20 per hour` | Separate registration counters in the same shared Redis store |
-| API `NOTIFICATION_MODE` | `simulation` by default | Set `live` only after configuring the desired provider channels |
+| External messaging | Disabled | No provider credentials; old variables are ignored |
 | API `NOTIFICATION_RATE_LIMIT` | Optional; default `20 per minute;200 per hour` | Delivery-action counters per coordinator and organization |
 
 No `VITE_*` secret or frontend API URL is needed. Browser bundles expose build-time variables,
@@ -172,33 +174,9 @@ checks before its free expiration. See [Render Postgres](https://render.com/docs
 Internal connections stay on Render's private network. External administration requires TLS;
 append `sslmode=require` to the external URL if absent, preserving any existing query parameters.
 
-## Notifications and provider configuration
+## Notifications
 
-Deploy the updated API and frontend together. The existing API startup script upgrades to
-`0010_notifications` before starting Gunicorn. Existing users, organizations, volunteers,
-events, grants, drafts, and assignments are preserved. Keep `NOTIFICATION_MODE=simulation`
-for the free demonstration setup; no external messaging credentials are required.
-
-For optional real email, add backend secrets `SMTP_USERNAME`/`SMTP_PASSWORD` plus
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `ssl`), `SMTP_FROM_EMAIL`, and
-`SMTP_FROM_NAME`, then set `NOTIFICATION_MODE=live` and restart. [Render free services](https://render.com/docs/free)
-block outbound ports 25, 465, and 587. Standard SMTP therefore needs hosting that allows
-the chosen submission port; this change does not upgrade or charge your Render plan.
-
-For optional real SMS, set backend `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and
-`TWILIO_FROM_NUMBER` along with live mode. No credential belongs in frontend variables.
-Recipients need explicit SMS consent on their volunteer profiles. Missing channel
-configuration remains clearly labeled simulation; no provider is contacted by migration,
-account creation, schedule publication, event cancellation, or application startup.
-
-The UI sends bounded batches and retains remaining authorized work in PostgreSQL. Use
-**Continue pending deliveries** to finish it. An operator can optionally run
-`python -m flask --app volunteer_scheduler notifications deliver-pending --limit 100`
-in an authorized backend environment to drain pending work. This is not a timed-reminder
-scheduler. Free service sleep/restarts cannot generate reminders; reminders are manual.
-Provider acceptance is distinct from delivery; SMS receipts are explicitly refreshed.
-See the [backend notification guide](../backend/README.md#notifications-0010) for all
-configuration, retry/uncertainty behavior, API details, and local verification commands.
+External email and SMS delivery are permanently disabled. Remove any SMTP/Twilio variables from existing deployments. Addresses and phone numbers remain contact data. Production provides in-app publication and event-change records. The application does not require messaging credentials.
 
 ## Initial coordinator without a paid Render shell
 

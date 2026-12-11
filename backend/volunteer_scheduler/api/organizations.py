@@ -15,7 +15,7 @@ def public_organization(organization):
     return {"id": organization.id, "name": organization.name,
             "description": organization.description, "timezone": organization.timezone,
             "location": organization.location, "email": organization.email, "phone": organization.phone,
-            "revision": organization.revision}
+            "revision": organization.revision, "fairness_enabled": organization.fairness_enabled}
 
 
 @bp.get("")

@@ -19,6 +19,8 @@ const managementLinks = [
   ["contacts", "Contact accounts"],
   ["qualifications", "Qualifications"],
   ["groups", "Groups"],
+  ["imports", "Import volunteers"],
+  ["invitations", "Invitations"],
 ];
 
 function SignOut({ compact = false }) {
@@ -45,7 +47,7 @@ export function EntryFrame() {
     <SkipLink />
     <header className="entry-header">
       <Link className="brand" to="/organizations"><span className="brand-mark" aria-hidden="true">V</span><span>Volunteer Desk<small>YOUR ORGANIZATIONS</small></span></Link>
-      {auth.status === "authenticated" && <div className="entry-account"><span>{auth.user.display_name}</span><SignOut compact /></div>}
+      {auth.status === "authenticated" && <div className="entry-account"><span>{auth.user.display_name}</span><Link to="/account/security">Account security</Link><Link to="/join">Join organization</Link><SignOut compact /></div>}
     </header>
     <main id="main-content" className="entry-main" tabIndex={-1}><Outlet /></main>
     <footer><span>EECS 497 · Volunteer coordination</span><span>Changes are saved to your organization's workspace.</span></footer>
@@ -78,7 +80,7 @@ export default function CoordinatorShell() {
         <div className="sidebar-bottom"><Link className="portal-link" to={`${base}/portal`}>Volunteer Portal<small>View volunteer-facing dashboard</small></Link><div className="prototype-label">EECS 497 · VOLUNTEER DESK<br />Authenticated workspace</div></div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><div><span className="topbar-label">CURRENT ORGANIZATION</span><strong>{organization.data.organization.name}</strong></div><Link className="button compact" to="/organizations">Switch organization</Link><span className="demo-tag">{role === "coordinator" ? "Coordinator" : "Volunteer"}</span><span className="account-name">{auth.user.display_name}</span><SignOut compact /></header>
+        <header className="topbar"><div><span className="topbar-label">CURRENT ORGANIZATION</span><strong>{organization.data.organization.name}</strong></div><Link className="button compact" to="/organizations">Switch organization</Link><span className="demo-tag">{role === "coordinator" ? "Coordinator" : "Volunteer"}</span><span className="account-name">{auth.user.display_name}</span><Link className="button compact" to="/account/security">Account security</Link><SignOut compact /></header>
         <main id="main-content" tabIndex={-1}><Outlet key={organizationId} context={{ organizationId, organization: organization.data.organization, membership: membership.data.membership, refreshOrganization: organization.retry }} /></main>
         <footer><span>{organization.data.organization.name} · {role === "coordinator" ? "Coordinator" : "Member"} workspace</span><span>Changes are saved to the server.</span></footer>
       </div>

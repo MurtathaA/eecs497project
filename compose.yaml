@@ -1,0 +1,61 @@
+# Durable self-hosted deployment on equipment you already have. No cloud account.
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: volunteer_desk
+      POSTGRES_DB: volunteer_desk
+      POSTGRES_PASSWORD: ${VD_DATABASE_PASSWORD:?Generate a random hex database password in .env}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U volunteer_desk]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  limits:
+    image: redis:7-alpine
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, noeviction, --appendonly, 'yes']
+    volumes:
+      - limits:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build: .
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${VD_SECRET_KEY:?Generate a random session secret in .env}
+      SQLALCHEMY_DATABASE_URI: postgresql+psycopg://volunteer_desk:${VD_DATABASE_PASSWORD}@database/volunteer_desk
+      RATELIMIT_STORAGE_URI: redis://limits:6379/0
+      PUBLIC_ORIGIN: https://localhost
+      TRUSTED_HOSTS: localhost
+      TRUST_PROXY: 'true'
+      OPTIMIZER_SECONDS: '2'
+      OPTIMIZER_NODES: '20000'
+    depends_on:
+      database:
+        condition: service_healthy
+      limits:
+        condition: service_healthy
+    restart: unless-stopped
+  web:
+    image: caddy:2-alpine
+    ports:
+      - '127.0.0.1:443:443'
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+volumes:
+  database:
+  limits:
+  certificates:
+  caddy_config:

@@ -10,7 +10,7 @@ from ..models import (Organization, Event, EventRole, VolunteerProfile, Scheduli
     SchedulingGroupMember, PublishedAssignment, ScheduleDraft, ScheduleDraftEvent, VolunteerRequest,
     GroupSeparationOverride, AvailabilityDay, AvailabilityInterval, Qualification,
     VolunteerQualification, RoleQualification, Notification, NotificationDelivery,
-    NotificationAttempt, NotificationContext)
+    NotificationAttempt, NotificationContext, CreditOutcome, CreditTransaction)
 from ..models.common import utc_now
 from ..security import APIError
 from .evaluation import availability_for, qualifications_for
@@ -241,6 +241,7 @@ class ReportData:
         normal=[r for r in rows if r['status'] != 'cancelled']
         required,filled=sum(r['required'] for r in normal),sum(r['filled'] for r in normal)
         counts=Counter(v.status for v in self.cohort.values())
+        demand=self.demand_report()
         return {'snapshot':{'total_volunteers':len(self.cohort),'active_volunteers':counts['active'],'inactive_volunteers':counts['inactive'],
                 'upcoming_events':sum(e.status != 'cancelled' and self.event_start(e) >= self.f.now for e in self.event_dimension.values())},
             'period':{'events':len(rows),'past_events':sum(self.event_end(self.events[r['id']]) < self.f.now for r in rows),
@@ -248,7 +249,29 @@ class ReportData:
                 'unfilled_positions':max(0,required-filled),'coverage':percentage(filled,required),'assignments':len(self.selected_assignments),
                 'unique_volunteers_assigned':len({a.volunteer_id for a in self.selected_assignments}),
                 'understaffed_events':sum(r['understaffed'] for r in rows),'scheduled_hours':round(sum(self.hours(self.events[a.event_id]) for a in self.selected_assignments),2),
-                'preferences':pref_summary(self.selected_assignments,self.snapshots)}}
+                'preferences':pref_summary(self.selected_assignments,self.snapshots),
+                'event_staffing_completion_rate':percentage(sum(r['required']>0 and r['filled']>=r['required'] for r in normal),sum(r['required']>0 for r in normal)),
+                'average_assignments_per_active_volunteer':round(sum(a.volunteer_id in self.cohort and self.cohort[a.volunteer_id].status=='active' for a in self.selected_assignments)/counts['active'],2) if counts['active'] else None},
+            'demand':demand,
+            'by_priority':[{'priority':priority,'required':sum(r['required'] for r in normal if r['priority']==priority),'filled':sum(r['filled'] for r in normal if r['priority']==priority)} for priority in ['high','medium','low']]}
+
+    def demand_report(self):
+        demand=Counter();qualified=Counter()
+        qualifications={q.id:q.name for q in self.select(Qualification,'id','name')}
+        links=self.select(RoleQualification,'role_id','qualification_id',where=(RoleQualification.role_id.in_(self.roles),))
+        for link in links:
+            role=self.roles[link.role_id]
+            if self.events[role.event_id].status!='cancelled':demand[link.qualification_id]+=role.required_count
+        held=self.select(VolunteerQualification,'volunteer_id','qualification_id',where=(VolunteerQualification.volunteer_id.in_(self.cohort),))
+        for link in held:
+            if self.cohort[link.volunteer_id].status=='active':qualified[link.qualification_id]+=1
+        requested=defaultdict(set)
+        for r in self.requests:
+            if r.status=='requested' and r.volunteer_id in self.cohort and self.events[r.event_id].status!='cancelled':requested[r.event_id].add(r.volunteer_id)
+        return {'qualifications':[{'name':qualifications[q],'required_positions':n,'active_volunteers_with_qualification':qualified[q]} for q,n in sorted(demand.items()) if q in qualifications],
+            'roles':[{'id':r.id,'name':r.name,'event_name':self.events[r.event_id].name,'required_positions':r.required_count,
+                      'filled_positions':min(r.required_count,len(self.by_role[r.id]))} for r in sorted(self.roles.values(),key=lambda r:(r.name.casefold(),r.id)) if self.events[r.event_id].status!='cancelled'],
+            'most_requested_events':[{'id':e,'name':self.events[e].name,'requesting_volunteers':len(v)} for e,v in sorted(requested.items(),key=lambda pair:(-len(pair[1]),pair[0]))]}
 
     def trends(self, event_rows):
         buckets=defaultdict(lambda:{'events':0,'filled':0,'unfilled':0,'required':0,'assignments':0})
@@ -285,6 +308,7 @@ class ReportData:
         days,qualifications,held,required=self.readiness()
         normal=[e for e in self.events.values() if e.status != 'cancelled']
         affordable=len(self.cohort)*max(1,len(self.roles)) <= 250000
+        credit_balances = self.credit_report()['balances']
         rows=[]
         assigned_pairs={(a.event_id,a.volunteer_id,a.role_id) for a in self.official}
         for v in self.cohort.values():
@@ -309,7 +333,7 @@ class ReportData:
                 'requests':len(requests),'currently_matched_requests':matched,'withdrawn_requests':withdrawn,
                 'pending_unmatched_requests':pending,'past_unmatched_requests':past_unmatched,
                 'cancelled_event_requests':sum(self.events[r.event_id].status == 'cancelled' for r in requests),
-                'preferences':pref_summary(assignments,self.snapshots),'priority_credits':None})
+                'preferences':pref_summary(assignments,self.snapshots),'priority_credits':credit_balances.get(v.id,0)})
         return rows
 
     def fairness(self, rows):
@@ -320,10 +344,41 @@ class ReportData:
             'median_assignments':median(counts) if counts else None,'zero_assignments':counts.count(0),
             'distribution':distribution(rows),'current_rule_eligible_volunteers':len(eligible) if all(r['current_rule_matches'] is not None for r in rows) else None,
             'eligible_distribution':distribution(eligible),'preferences':pref_summary(self.selected_assignments,self.snapshots),
-            'priority_credits':{'supported':False,'enabled':None,'balances':None,'history':None,
-                'reason':'Priority credits are not tracked in this application. Event priority is not a volunteer credit balance.'},
+            'priority_credits':self.credit_report(),
             'request_outcomes':{key:sum(r[key] for r in rows) for key in ['requests','currently_matched_requests','withdrawn_requests','pending_unmatched_requests','past_unmatched_requests','cancelled_event_requests']},
             'group_participation':self.group_participation(rows)}
+
+    def credit_report(self):
+        if hasattr(self,'_credit_report'): return self._credit_report
+        outcomes=self.select(CreditOutcome,'event_id','volunteer_id','outcome','applied_delta','eligibility',
+                             where=(CreditOutcome.volunteer_id.in_(self.cohort),))
+        amounts=Counter()
+        for o in outcomes: amounts[o.volunteer_id]+=o.applied_delta
+        selected=[o for o in outcomes if o.event_id in self.events and self.events[o.event_id].status!='cancelled'
+                  and (not self.f.values['role_id'] or self.f.values['role_id'] in o.eligibility.get('requested_role_ids',[]))]
+        ledger=self.select(CreditTransaction,'id','volunteer_id','event_id','delta','balance_after','reason','created_at',
+                           where=(CreditTransaction.volunteer_id.in_(self.cohort),))
+        history=[{'id':t.id,'volunteer_id':t.volunteer_id,'event_id':t.event_id,'delta':t.delta,
+                  'balance_after':t.balance_after,'reason':t.reason,'created_at':t.created_at.isoformat()}
+                 for t in ledger if t.event_id in self.events and self.in_time(t.created_at)]
+        activity=defaultdict(lambda:{'earned':0,'spent':0,'corrections':0})
+        for t in history:
+            month=t['created_at'][:7]
+            activity[month]['earned']+=max(0,t['delta']);activity[month]['spent']+=max(0,-t['delta'])
+            activity[month]['corrections']+=('revision' in t['reason'].lower() or 'cancel' in t['reason'].lower() or 'withdraw' in t['reason'].lower())
+        missed=Counter(o.volunteer_id for o in selected if o.outcome=='earned' and o.applied_delta>0)
+        self._credit_report={'supported':True,'enabled':self.org.fairness_enabled,
+            'balances':{v:amounts[v] for v in self.cohort},'history':history,
+            'distribution':[{'credits':k,'volunteers':v} for k,v in sorted(Counter(amounts[v] for v in self.cohort).items())],
+            'activity':[{'month':m,**v} for m,v in sorted(activity.items())],
+            'effective_credits_earned':sum(max(0,o.applied_delta) for o in selected),
+            'effective_credits_spent':sum(max(0,-o.applied_delta) for o in selected),
+            'eligible_request_fulfillment_rate':percentage(sum(o.outcome=='assigned' for o in selected),sum(o.outcome in {'assigned','earned'} for o in selected)),
+            'eligible_fulfilled':sum(o.outcome=='assigned' for o in selected),
+            'eligible_unfulfilled':sum(o.outcome=='earned' and o.applied_delta>0 for o in selected),
+            'repeatedly_missed':[{'volunteer_id':v,'name':self.cohort[v].name,'missed_events':n} for v,n in sorted(missed.items()) if n>=2],
+            'reason':'Balances are current organization totals. Eligible request outcomes follow selected event dates; ledger activity follows transaction dates. Historical corrections can adjust balances. No outcomes are fabricated before fairness was enabled.'}
+        return self._credit_report
 
     def group_participation(self, rows):
         grouped=defaultdict(lambda:{'volunteers':0,'assigned_volunteers':0,'assignments':0})
@@ -480,9 +535,9 @@ DEFINITIONS = {
     'volunteer_filters':'Group, volunteer, name, and volunteer-status filters select participation and communication recipients. Event-level coverage and request-match statistics use all published volunteers in the selected events/positions. The event table separately shows selected volunteers’ contributions.',
     'snapshots':'Volunteer status, group membership, availability, qualifications, and upcoming-event cards are current snapshots. Dates filter event/assignment activity. Historical membership and eligibility are not reconstructed.',
     'preferences':'Role-request match = matching assignments / assignments with active role requests preserved in their source publication snapshot. Missing snapshots or no recorded requests are not evaluable; N/A is not zero satisfaction.',
-    'fairness':'Assignment counts are descriptive. Current rule matches reuse availability and qualification rules, not historical eligibility, full conflict/group validation, or a fairness score. Equal counts do not prove fair scheduling. Event priority and workload ordering are unchanged. Very large selections show N/A for rule-match analysis; narrow the event or period to calculate it.',
-    'requests':'Requests show withdrawn, currently matched, pending unmatched, or past unmatched records. No accepted/rejected outcome ledger exists, so unmatched does not mean rejected, and current matches do not prove a historical request caused an assignment.',
-    'changes':'Only saved publication-change/cancellation contexts and published group-separation approvals are reported as recorded history. Position filters do not attribute free-text change snapshots to role IDs; that history remains event-level. No complete manual-placement, attendance, replacement-attribution, or priority-credit ledger exists.',
+    'fairness':'Assignment counts are descriptive. Current rule matches reuse availability and qualification rules, not historical eligibility, full conflict/group validation, or a fairness score. Equal counts do not prove fair scheduling. The optimizer uses event priority, staffing, requests, enabled priority credits, workload balance and retained placements, in that order. Very large selections show N/A for rule-match analysis; narrow the event or period to calculate it.',
+    'requests':'Requests show withdrawn, currently matched, pending unmatched, or past unmatched records. Current matches do not prove a historical request caused an assignment. Eligible event-level outcomes are recorded only for fairness-enabled publications; role request rows retain their own requested/withdrawn status.',
+    'changes':'Only saved publication-change/cancellation contexts and published group-separation approvals are reported as recorded history. Position filters do not attribute free-text change snapshots to role IDs; that history remains event-level. A complete audit of manual placements, actual attendance, or replacement attribution is unavailable. Priority credit decisions and corrections have their own ledger.',
     'notifications':'Notification-created counts use creation timestamps; recipient/delivery counts use authorization timestamps; attempts use attempt timestamps. All use organization-local day boundaries. Delivery outcomes are current for the deliveries authorized in range. Older notifications with in-range activity can appear in the table.',
     'notification_success':'A recipient is one notification/volunteer pair across channels. Live acceptance and confirmation rates deduplicate that pair; retries add attempts, not recipients. Simulations are excluded from live success. Accepted is not Delivered.',
     'notification_filters':'Event filters use explicit notification event links, independently of event-date filters. Position filtering cannot attribute per-recipient message positions and does not narrow notification activity. Recipient filters use frozen delivery records; unresolved draft targets are excluded. Event breakdowns may overlap for messages about multiple events.',
@@ -498,7 +553,7 @@ def metadata(data, kind, identity):
         'date_label':f'{f.start.isoformat()} through {f.end.isoformat()}' if f.start else 'All time',
         'trend_granularity':'day' if f.start is not None and (f.end-f.start).days < 90 else 'month',
         'filters':f.values,'filter_labels':labels,'cohort_filtered':data.cohort_filtered,'definitions':DEFINITIONS,
-        'limitations':{'attendance':False,'actual_service_hours':False,'priority_credits':False,'historical_eligibility':False,
+        'limitations':{'attendance':False,'actual_service_hours':False,'priority_credits':True,'historical_eligibility':False,
             'complete_manual_assignment_audit':False,'replacement_assignment_attribution':False}}
 
 

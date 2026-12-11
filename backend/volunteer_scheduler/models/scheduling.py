@@ -48,6 +48,7 @@ class ScheduleDraft(RecordMixin, db.Model):
     created_by_user_id = db.Column(db.String(36), nullable=False)
     status = db.Column(db.String(20), nullable=False, default="draft", server_default="draft")
     revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    optimizer_metadata = db.Column(db.JSON)
     input_snapshot = db.Column(db.JSON, nullable=False)
     input_fingerprint = db.Column(db.String(64), nullable=False)
     reviewed_by_user_id = db.Column(db.String(36))

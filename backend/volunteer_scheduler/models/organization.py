@@ -17,6 +17,7 @@ class Organization(NameMixin, RecordMixin, db.Model):
     revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": revision}
 
+    fairness_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     description = db.Column(db.Text)
     email = db.Column(db.String(320))
     phone = db.Column(db.String(40))

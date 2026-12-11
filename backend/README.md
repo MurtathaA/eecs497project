@@ -1,7 +1,9 @@
 # Volunteer Desk backend
 
+**Current release:** [final feature guide](../docs/final-features.md) and [development report](../docs/development-report.md). Migration head: `0011_final_features`. These supersede older milestone limitations below. External email/SMS delivery is disabled; provider variables have been removed.
+
 Flask serves the authenticated React coordinator application. The development-only
-prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.10 or later** is required (verified with Python 3.12).
+prototype remains independent and uses localStorage; only that demo can run without Flask. Python **3.12 or later** is recommended and verified.
 
 Current communications functionality is documented in [Notifications (0010)](#notifications-0010),
 and read-only analytics in [Reports and Statistics](#reports-and-statistics).
@@ -1330,17 +1332,7 @@ published rows; downgrade refuses populated scheduling data before dropping tabl
 
 ### Scheduling strategy and constraints
 
-`services/engine.py` is deterministic greedy business logic; `services/workflow.py` supplies
-real database inputs and the shared validator. Events sort by High/Medium/Low, local date,
-start time, then ID. Required-together groups form atomic units. Existing placements get
-preference, followed by average existing workload and stable volunteer IDs. Within a unit,
-people with fewer eligible roles go first; roles prefer a valid previous placement, then ID.
-Failed units are discarded as a whole. Capacity can remain unfilled. This does not search
-all permutations or prove optimality: a flexible singleton can consume a role that a later
-person needs, even when another allocation could fill both. Shared JavaScript/Python fixtures
-exercise this limitation and priority/group behavior. Workload uses current assignments only;
-there are no invented preference or historical fairness credits. Role preferences remain
-unrepresented and unused. Prototype explicit event exclusions now have persistent support.
+The original `services/engine.py` remains for prototype parity. Authenticated generation now uses `services/optimizer.py`: bounded local branch-and-bound with atomic group/role alternatives, lexicographic event-priority coverage, requests/preferences, optional priority credits, workload balance and retention. Search-limit results are feasible without an optimality claim. See [the current algorithm and limits](../docs/final-features.md#scheduling-algorithm-and-resource-limits).
 
 Every assignment must satisfy availability in one complete interval, all stable qualification
 IDs, conservative descriptive eligibility review, lifecycle, role capacity, one position per
@@ -1651,56 +1643,9 @@ no such job and does not authorize recurring reminder creation. The browser can 
 work manually without that infrastructure. Revoked authorizers, opt-outs, changed contacts, stale
 workflow data, and changed personalized message details block queued work before transport.
 
-### Simulation and live adapters
+### External delivery retired
 
-`NOTIFICATION_MODE=simulation` is the safe default. It runs the same preview, authorization,
-outbox, and attempt-tracking workflow with no external network delivery. Both email and SMS
-produce **Simulated · no message sent** outcomes. Provider credentials are optional, so local
-development and demonstrations work without purchasing a service.
-
-Set the following **backend environment variables** to enable live email. Do not put them in
-Vite variables, frontend bundles, request payloads, or version control:
-
-```sh
-export NOTIFICATION_MODE=live
-export SMTP_HOST=smtp.example.org
-export SMTP_PORT=587
-export SMTP_TLS=starttls
-export SMTP_FROM_EMAIL=volunteers@example.org
-export SMTP_FROM_NAME='Volunteer Desk'
-# Set SMTP_USERNAME and SMTP_PASSWORD securely in the deployment environment.
-```
-
-`SMTP_TLS` accepts `starttls` or `ssl` (typically port 465). Certificate/hostname verification is
-mandatory; plaintext SMTP is not supported. Authentication is used when `SMTP_USERNAME` is set.
-Messages use standard-library [SMTP support](https://docs.python.org/3/library/smtplib.html), plain
-text MIME, and a stable Message-ID for reconciliation. SMTP acceptance is recorded as **Provider
-accepted**, never Delivered; email delivery receipts are not implemented.
-
-For SMS, configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` securely on
-the backend, plus `NOTIFICATION_MODE=live`. Sender and recipient numbers use international `+`
-format. The adapter uses the [Twilio Messages REST API](https://www.twilio.com/docs/messaging/api/message-resource)
-over verified HTTPS with redirects disabled. No Twilio SDK or new dependency is required. Your
-provider account must have a usable SMS sender and permission to contact the selected recipients.
-An explicit provider opt-out response disables the profile's SMS preference. Coordinator-maintained
-preferences and provider opt-outs are enforced; this feature does not add an inbound SMS conversation UI.
-
-With live mode selected, a channel missing its required configuration still previews and records
-**simulation**, clearly labeled before confirmation. Already-authorized simulated deliveries can
-never become live after configuration changes. Already-authorized live work fails safely if live
-delivery is subsequently disabled; it never silently substitutes a simulated success. Provider
-availability describes configuration, not a live connectivity guarantee. No credentials, raw provider
-response bodies, exception strings, destination lists, or message content are logged by these adapters.
-
-SMS starts at **Provider accepted**. **Refresh SMS delivery receipts** polls a bounded, rotating batch
-of provider message records and marks Delivered only for a provider-confirmed delivery. SMTP has no
-corresponding delivery confirmation. Other statuses include Draft, Pending, Sending, Blocked, Failed,
-Partially failed, Simulated, Cancelled, and Uncertain. Network failure after handoff or an interrupted
-claim may be ambiguous; after five minutes an interrupted Sending attempt can be exposed as Uncertain
-using **Check interrupted deliveries** or the outbox command. It is never automatically reclaimed or
-retried. Reconcile against SMTP Message-ID / Twilio SID before independently composing another message.
-Exactly-once external delivery cannot be guaranteed by SMTP or an unacknowledged HTTP request; this
-implementation favors preventing accidental duplicate retries over silently resending ambiguous work.
+Email and SMS adapters cannot send or poll providers. Obsolete environment variables are ignored. Production offers in-app updates; development retains explicitly labeled legacy simulations and history for regression compatibility. No provider account, API key or paid subscription is used.
 
 ### Persistence, authorization, and API
 
@@ -1782,8 +1727,7 @@ The coordinator sidebar now opens a read-only reporting workspace with **Overvie
 **Volunteers**, **Fairness**, and **Notifications** sections. It reuses persisted events, staffing
 roles, current published assignments, request snapshots, volunteer/group/readiness records, existing
 group exceptions, and notification records/deliveries/attempts. No reporting tables, sample records,
-materialized copies, new migrations, or new dependencies are introduced. The schema head remains
-`0010_notifications`. The localStorage development prototype and the scheduling/delivery algorithms
+materialized copies, new migrations, or new dependencies are introduced. The schema head is now `0011_final_features`; see the current feature guide. The localStorage development prototype and the scheduling/delivery algorithms
 are unchanged.
 
 ### Controls and report types
@@ -1874,16 +1818,7 @@ Unknown availability remains a non-match. At more than 250,000 volunteer/positio
 this extra rule-match analysis shows N/A; narrowing the event or date scope enables it while the
 other assignment metrics remain usable.
 
-**Priority credits and unavailable history:** the backend has no priority-credit ledger, balances,
-settings, or credit history. This is unavailable functionality, not an invented disabled setting or
-a zero balance. Event priority is not a volunteer credit balance. Request rows record requested or
-withdrawn, without a durable accepted/rejected outcome ledger. Reports therefore label current
-matches, pending unmatched, past unmatched, and withdrawals; unmatched does not mean rejected.
-Published group-separation approvals are available, including revocation timestamps. Saved change
-and cancellation contexts from Notifications provide prospective recorded event changes, but not a
-complete manual-placement audit or reliable attribution of a replacement assignment to a message.
-Position filters cannot safely map free-text change snapshots to historical role IDs; those change
-details remain event-level. No unsupported history is fabricated or retroactively seeded.
+**Priority credits:** persistent balances, publication eligibility evidence, outcomes and correction history are now supported. See the [current metric definitions and policy](../docs/final-features.md). Pre-feature history is not invented. Existing request-role snapshots and group approvals remain available.
 
 ### Notification reporting semantics
 
@@ -1985,7 +1920,7 @@ npm run build
 ```
 
 Restart/deploy the backend and serve the rebuilt frontend through the existing same-origin setup.
-The migration head remains 0010; no reset, reseed, or new provider configuration is needed. The
+The migration head is 0011; no reset, reseed, or new provider configuration is needed. The
 existing Render startup procedure and simulation-only installations remain supported.
 
 Verification commands: `.venv/bin/python -m pytest backend/tests`, `npm test`,

@@ -35,6 +35,7 @@ export function RosterDirectory({ kind }) {
       <Field label="Search by name"><input value={search} maxLength={200} onChange={(event) => setSearch(event.target.value)} /></Field><button>Search</button>
       {kind === "volunteers" && <Field label="Volunteer status"><select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>}
     </form>
+    {kind === "volunteers" && <p className="actions"><Link className="button" to={`/organizations/${organizationId}/imports`}>Import spreadsheet</Link><Link className="button" to={`/organizations/${organizationId}/invitations`}>Invite volunteers</Link></p>}
     <ResourceState resource={resource}>
       <section className="panel roster-directory-panel">
         <div className="section-heading"><div><p className="eyebrow">KNOW YOUR COMMUNITY</p><h2>{kind === "volunteers" ? "Volunteer profiles" : "Contact accounts"}</h2></div><span className="muted">{resource.data?.page.total ?? 0} total records</span></div>
@@ -54,7 +55,7 @@ export function RosterDetail({ kind }) {
   return <ResourceState resource={resource}>
     <PageHeading title={row?.name} actions={<Link className="button" to={`${base(organizationId, kind)}/${recordId}/edit`}>Edit {single(kind)}</Link>} />
     <section className="panel"><dl>{fields.slice(1).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{row?.[key] || "Not provided"}</dd></div>)}</dl>
-      {kind === "volunteers" && <><p>Status: <strong>{row?.status}</strong></p>{row?.contact_account_id ? <Link to={`${base(organizationId, "contacts")}/${row.contact_account_id}`}>View associated contact</Link> : <p>No contact account associated.</p>}</>}
+      {kind === "volunteers" && <><p>Status: <strong>{row?.status}</strong></p><p>Preferred roles: {row?.preferred_roles?.join(", ") || "Not provided"}</p><p>Notes: {row?.notes || "Not provided"}</p>{row?.contact_account_id ? <Link to={`${base(organizationId, "contacts")}/${row.contact_account_id}`}>View associated contact</Link> : <p>No contact account associated.</p>}</>}
       <p><Link to={base(organizationId, kind)}>Back to {title(kind).toLowerCase()}</Link></p>
     </section>
     {kind === "volunteers" && row && <section className="panel"><h2>Availability and qualifications</h2><div className="actions"><Link className="button" to={`${base(organizationId, kind)}/${row.id}/availability`}>Manage availability</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/qualifications`}>Manage volunteer qualifications</Link><Link className="button" to={`${base(organizationId, kind)}/${row.id}/eligibility`}>Eligibility preview</Link></div></section>}
@@ -143,11 +144,11 @@ function RecordForm({ kind, organizationId, row }) {
       <fieldset disabled={busy}>
         {fields.map(([name, label, maxLength]) => <Field key={name} label={label} required={name === "name"} hint={errors[name]}><input type={name === "email" ? "email" : "text"} value={form[name]} maxLength={maxLength} required={name === "name"} aria-invalid={Boolean(errors[name])} onChange={(event) => setForm({ ...form, [name]: event.target.value })} /></Field>)}
         {kind === "volunteers" && <>
-          <fieldset className="role-editor"><legend>Communication preferences</legend>
-            <label className="qualification-choice"><input type="checkbox" checked={form.email_notifications} onChange={(event) => setForm({ ...form, email_notifications: event.target.checked })} /> Email notifications enabled</label>
-            <label className="qualification-choice"><input type="checkbox" checked={form.sms_notifications} onChange={(event) => setForm({ ...form, sms_notifications: event.target.checked })} /> This volunteer has agreed to receive SMS notifications</label>
+          {import.meta.env.DEV&&<fieldset className="role-editor"><legend>Legacy simulation preferences</legend>
+            {import.meta.env.DEV&&<label className="qualification-choice"><input type="checkbox" checked={form.email_notifications} onChange={(event) => setForm({ ...form, email_notifications: event.target.checked })} /> Email notifications enabled</label>}
+            {import.meta.env.DEV&&<label className="qualification-choice"><input type="checkbox" checked={form.sms_notifications} onChange={(event) => setForm({ ...form, sms_notifications: event.target.checked })} /> This volunteer has agreed to receive SMS notifications</label>}
             <p>Record the volunteer’s preferences. A phone number alone is not SMS consent. Uncheck either option to record an opt-out. SMS requires an international number beginning with + and its country code.</p>
-          </fieldset>
+          </fieldset>}
           <Field label="Status" hint={errors.status}><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>
           <ContactPicker organizationId={organizationId} value={form.contact_account_id} onChange={(contact_account_id) => setForm({ ...form, contact_account_id })} error={errors.contact_account_id} disabled={busy} />
         </>}

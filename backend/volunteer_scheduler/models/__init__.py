@@ -9,7 +9,10 @@ from .user import User
 from .volunteer import ProfileAccessDecision, VolunteerRequest, ContactAccount, ProfileAccess, VolunteerProfile
 from .notification import Notification, NotificationDelivery, NotificationAttempt, NotificationAction, NotificationContext, NotificationSettings, NotificationTemplate
 
+from .features import RecoveryCode, Invitation, ImportBatch, CreditOutcome, CreditTransaction
+
 __all__ = [
+    "RecoveryCode", "Invitation", "ImportBatch", "CreditOutcome", "CreditTransaction",
     "Notification", "NotificationDelivery", "NotificationAttempt", "NotificationAction", "NotificationContext", "NotificationSettings", "NotificationTemplate",
     "ProfileAccessDecision", "VolunteerRequest",
     "EventExclusion",

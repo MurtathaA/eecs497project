@@ -13,7 +13,7 @@ const errorMessage = (error) => error.status === 429 ? 'Too many notification ac
 const selections = (event) => Array.from(event.target.selectedOptions, option => option.value);
 const toggle = (list = [], value) => list.includes(value) ? list.filter(item => item !== value) : [...list, value];
 
-export default function Notifications() {
+function LegacyNotifications() {
   const { organizationId } = useOutletContext();
   const api = `/api/organizations/${encodeURIComponent(organizationId)}/notifications`;
   const [params, setParams] = useSearchParams();
@@ -24,7 +24,7 @@ export default function Notifications() {
   const tab = params.get('tab') || 'history';
   const id = params.get('id'), editing = params.get('edit');
   return <div className="notifications-page">
-    <PageHeading title="Notifications" eyebrow="COMMUNICATIONS" actions={<Link className="button primary" to="?compose=1">New Notification</Link>}>Communicate with your volunteers and review every delivery.</PageHeading>
+    <PageHeading title="Notifications" eyebrow="COMMUNICATIONS" actions={<Link className="button primary" to="?compose=1">New Notification</Link>}>Legacy simulation tools. Email and SMS delivery is permanently disabled.</PageHeading>
     <nav className="actions notification-tabs" aria-label="Notification sections">
       {[['history', 'Notification History'], ['compose', 'Compose Notification'], ['templates', 'Message Templates'], ['settings', 'Notification Settings']].map(([key, label]) => <Link key={key} className="button" aria-current={(key === 'compose' ? params.has('compose') || editing : tab === key && !id && !params.has('compose') && !editing) ? 'page' : undefined} to={key === 'compose' ? '?compose=1' : `?tab=${key}`}>{label}</Link>)}
     </nav>
@@ -41,7 +41,7 @@ export default function Notifications() {
 }
 
 function ProviderNotice({ providers }) {
-  return <aside className="notice" aria-label="Delivery availability"><strong>Delivery mode</strong>{Object.entries(providers).map(([channel, info]) => <p key={channel}>{channel === 'email' ? 'Email' : 'SMS'}: {info.label}</p>)}<p>Simulation records a demonstration attempt and never contacts a real address or phone number. Reminders are sent manually.</p></aside>;
+  return <aside className="notice" aria-label="Delivery availability"><strong>Delivery mode</strong>{Object.entries(providers).map(([channel, info]) => <p key={channel}>{channel === 'email' ? 'Email' : 'SMS'}: {info.label}</p>)}<p>Simulation records a demonstration attempt and never contacts a real address or phone number. Distribute any real communications yourself outside Volunteer Desk.</p></aside>;
 }
 
 function History({ api, options }) {
@@ -164,7 +164,7 @@ function Composer({ api, options, params, saved, navigate }) {
       <label className="qualification-choice"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I have reviewed the recipients, message content, delivery modes, and blocked recipients</label>
       <button className="primary" disabled={busy || !confirmed || review.blocked_count === review.delivery_count} onClick={() => setDialog(true)}>Confirm and send notification</button>
     </section>}
-    {dialog && <ConfirmDialog title="Send this notification?" confirmLabel="Authorize delivery" onCancel={() => setDialog(false)} onConfirm={send}><p>{review.recipient_count} volunteers selected; {review.blocked_count} channel deliveries are blocked. Simulation never sends real messages. Channels labeled real delivery will contact the reviewed recipients.</p></ConfirmDialog>}
+    {dialog && <ConfirmDialog title="Send this notification?" confirmLabel="Authorize delivery" onCancel={() => setDialog(false)} onConfirm={send}><p>{review.recipient_count} volunteers selected; {review.blocked_count} channel deliveries are blocked. Simulation never sends real messages. External delivery is permanently disabled.</p></ConfirmDialog>}
   </section>;
 }
 
@@ -241,7 +241,7 @@ function Settings({ api, options, refresh, onSaved }) {
     <Field label="Default communication channel"><select value={form.default_channel} onChange={event => setForm({ ...form, default_channel: event.target.value })}><option value="email">Email</option><option value="sms">SMS</option><option value="both">Email and SMS</option></select></Field>
     {[['offer_publication', 'Offer assignment notifications after schedule publication'], ['offer_changes', 'Offer notifications for changed published assignments'], ['offer_cancellation', 'Offer notifications after event cancellation']].map(([key, label]) => <label className="qualification-choice" key={key}><input type="checkbox" checked={form[key]} onChange={event => setForm({ ...form, [key]: event.target.checked })} /> {label}</label>)}
     <h3>Default message templates</h3>{Object.entries(options.types).map(([key, label]) => <Field key={key} label={`${label} default template`}><select value={form.default_templates[key] || `builtin:${key}`} onChange={event => setForm({ ...form, default_templates: { ...form.default_templates, [key]: event.target.value } })}>{options.templates.filter(t => t.type === key).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>)}
-    <p>These settings control suggestions only. Every send requires explicit review and authorization. Reminders are manual because this installation has no reliable reminder scheduler. Individual preferences are recorded on volunteer profiles; SMS starts disabled until consent is granted.</p><p>Email and SMS provider credentials are managed on the server and are never editable here.</p>
+    <p>These settings control suggestions only. Every send requires explicit review and authorization. Reminders are manual because this installation has no reliable reminder scheduler. Individual preferences are recorded on volunteer profiles; SMS starts disabled until consent is granted.</p><p>External email and SMS providers have been removed. These are legacy simulation preferences only.</p>
   </fieldset><button className="primary" disabled={busy}>{busy ? 'Saving settings…' : 'Save notification settings'}</button></form>;
 }
 
@@ -249,7 +249,17 @@ export function WorkflowNotificationOffers({ contexts = [] }) {
   const { organizationId } = useOutletContext();
   const options = useResource(`/api/organizations/${encodeURIComponent(organizationId)}/notifications/options`);
   const settings = options.data?.settings;
-  if (!settings) return null;
+  if (!settings || !import.meta.env.DEV) return null;
   const visible = contexts.filter(c => c.type === 'assignment_confirmation' ? settings.offer_publication : c.type === 'schedule_change' ? settings.offer_changes : settings.offer_cancellation);
   return visible.length > 0 && <section className="panel"><h2>Notify affected volunteers</h2><p>No messages have been sent. Choose a notification to review and customize its recipients and content.</p><div className="actions">{visible.map(c => <Link key={c.id} className="button" to={`/organizations/${encodeURIComponent(organizationId)}/notifications?compose=1&context=${c.id}&type=${c.type}`}>{c.type === 'schedule_change' ? 'Review schedule change notification' : c.type === 'event_cancellation' ? 'Review cancellation notification' : 'Review assignment confirmations'}</Link>)}</div></section>;
+}
+
+export default function Notifications() {
+  return import.meta.env.DEV ? <LegacyNotifications/> : <InAppUpdates/>;
+}
+
+function InAppUpdates() {
+  const {organizationId}=useOutletContext();
+  const resource=useResource(`/api/organizations/${encodeURIComponent(organizationId)}/updates`);
+  return <><PageHeading title="Notifications">In-application schedule publications and event changes. Email and SMS delivery is disabled.</PageHeading><section className="panel"><h2>Recent organization updates</h2><ResourceState resource={resource}>{resource.data?.updates.length===0&&<p>No schedule publications or event changes yet.</p>}{resource.data?.updates.map(update=><article className="organization-card" key={update.id}><h3>{update.title}</h3><p>{new Date(update.created_at).toLocaleString()}</p><Link className="button" to={`/organizations/${organizationId}/scheduling`}>Review published schedule</Link></article>)}</ResourceState></section></>;
 }

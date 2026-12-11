@@ -1836,3 +1836,12 @@ dialog .actions {
   .production-shell .stats-grid { grid-template-columns: 1fr; }
   .production-shell footer, .entry-layout > footer { padding: 16px; flex-wrap: wrap; }
 }
+
+/* Final feature flows reuse the Stage 2 panels and native accessible controls. */
+.feature-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 1rem; }
+.recovery-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: .75rem; padding-left: 1.5rem; }
+.recovery-codes code { font-size: 1rem; overflow-wrap: anywhere; }
+.panel textarea[readonly] { width: 100%; overflow-wrap: anywhere; }
+.checkbox-list { min-height: 44px; align-items: center; gap: .65rem; }
+.table-scroll input[type=checkbox] { min-width: 24px; min-height: 24px; }
+@media (max-width: 700px) { .production-shell .topbar { flex-wrap: wrap; } }

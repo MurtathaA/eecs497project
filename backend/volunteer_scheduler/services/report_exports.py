@@ -29,7 +29,8 @@ def export_rows(report):
     yield ['Important scope',meta['definitions']['volunteer_filters']]
     yield ['Assignments are not attendance',meta['definitions']['participation']]
     if kind in {'fairness','volunteers'}:
-        yield ['Priority credits','N/A: no persisted credit ledger, balances, or settings']
+        yield ['Priority credits','Enabled' if report['summary']['priority_credits']['enabled'] else 'Disabled; historical balances preserved']
+        yield ['Priority credit scope',report['summary']['priority_credits']['reason']]
         yield ['Role-request match definition',meta['definitions']['preferences']]
         for key in ['volunteers','average_assignments','median_assignments','zero_assignments','current_rule_eligible_volunteers','published_group_approvals']:
             yield ['Summary: '+key,report['summary'].get(key)]
@@ -40,11 +41,24 @@ def export_rows(report):
     yield []
     if kind == 'overview':
         yield ['Scope','Metric','Value']
-        for scope,metrics in report['summary'].items():
+        for scope in ['snapshot','period']:
+            metrics=report['summary'][scope]
             for name,value in metrics.items():
                 if isinstance(value,dict):
                     for sub,number in value.items():yield [scope,name+' '+sub,number]
                 else:yield [scope,name,value]
+        yield []
+        yield ['Event priority','Required positions','Filled positions']
+        for r in report['summary']['by_priority']: yield [r['priority'],r['required'],r['filled']]
+        yield []
+        yield ['Requested event','Distinct volunteers requesting']
+        for r in report['summary']['demand']['most_requested_events']: yield [r['name'],r['requesting_volunteers']]
+        yield []
+        yield ['Qualification','Positions requiring qualification','Active volunteers with qualification']
+        for r in report['summary']['demand']['qualifications']: yield [r['name'],r['required_positions'],r['active_volunteers_with_qualification']]
+        yield []
+        yield ['Role event','Role','Positions required','Positions filled']
+        for r in report['summary']['demand']['roles']: yield [r['event_name'],r['name'],r['required_positions'],r['filled_positions']]
         yield []
         yield ['Understaffed event','Event date','Required slots','Filled slots','Unfilled slots','Coverage %']
         for r in report['rows']:yield [r['name'],r['date'],r['required'],r['filled'],r['unfilled'],r['coverage']]
@@ -64,9 +78,13 @@ def export_rows(report):
         for r in report['rows']:
             yield [r['name'],r['id'],r['date'],r['start_time'],r['end_time'],r['status'],r['publication_status'],r['required'],r['assigned'],r['filled'],r['unfilled'],r['coverage'],r['selected_assignments'],r['preferences']['matched'],r['preferences']['evaluable'],r['preferences']['percentage']]
     elif kind in {'volunteers','fairness'}:
-        yield ['Volunteer','Volunteer ID','Current status','Current group','Published assignments','Distinct events','Most recent event through today','Upcoming assignments','Scheduled hours (not actual service)','Events matching current availability and qualifications','Recorded requests','Currently matched requests','Withdrawn requests','Pending unmatched requests','Past unmatched requests (not rejected)','Request matches at publication','Evaluable assignments','Role-request match %','Priority credits (unsupported)']
+        yield ['Volunteer','Volunteer ID','Current status','Current group','Published assignments','Distinct events','Most recent event through today','Upcoming assignments','Scheduled hours (not actual service)','Events matching current availability and qualifications','Recorded requests','Currently matched requests','Withdrawn requests','Pending unmatched requests','Past unmatched requests (not rejected)','Request matches at publication','Evaluable assignments','Role-request match %','Priority credits (current balance)']
         for r in report['rows']:
-            yield [r['name'],r['id'],r['status'],r['group'],r['assignments'],r['distinct_events'],r['most_recent_event_date'],r['upcoming'],r['scheduled_hours'],r['current_rule_matches'],r['requests'],r['currently_matched_requests'],r['withdrawn_requests'],r['pending_unmatched_requests'],r['past_unmatched_requests'],r['preferences']['matched'],r['preferences']['evaluable'],r['preferences']['percentage'],None]
+            yield [r['name'],r['id'],r['status'],r['group'],r['assignments'],r['distinct_events'],r['most_recent_event_date'],r['upcoming'],r['scheduled_hours'],r['current_rule_matches'],r['requests'],r['currently_matched_requests'],r['withdrawn_requests'],r['pending_unmatched_requests'],r['past_unmatched_requests'],r['preferences']['matched'],r['preferences']['evaluable'],r['preferences']['percentage'],r['priority_credits']]
+        yield []
+        yield ['Credit transaction date','Volunteer ID','Event ID','Credit change','Balance after','Reason']
+        for t in report['summary']['priority_credits']['history']:
+            yield [t['created_at'],t['volunteer_id'],t['event_id'],t['delta'],t['balance_after'],t['reason']]
         if detail:
             yield []
             yield ['Assigned event','Local date','Position','Published at (UTC)','Request match at publication']

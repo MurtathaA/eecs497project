@@ -1,0 +1,14 @@
+.git
+.venv
+node_modules
+dist
+.env
+*.zip
+*.tar.gz
+*.pdf
+backend/var
+backend/instance
+__pycache__
+.pytest_cache
+test-results
+playwright-report

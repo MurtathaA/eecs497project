@@ -96,7 +96,7 @@ test('staffing, participation, fairness and detail links show saved publication 
   await page.getByRole('button',{name:'Reset all filters',exact:true}).click();await tab(page,'Fairness');
   await expect(card(page,'Average assignments')).toHaveText('0.67');await expect(card(page,'Median assignments')).toHaveText('1');
   await expect(card(page,'No assignments')).toHaveText('1');
-  await expect(page.getByText('Priority credits: N/A.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Priority credits: Disabled · historical balances preserved.',{exact:true})).toBeVisible();
   await expect(page.getByRole('columnheader',{name:'Currently matched requests',exact:true})).toBeVisible();
   await expect(page.getByRole('columnheader',{name:'Past unmatched requests (not rejected)',exact:true})).toBeVisible();
   const bar=page.getByRole('img').first();await bar.focus();await expect(bar).toBeFocused();

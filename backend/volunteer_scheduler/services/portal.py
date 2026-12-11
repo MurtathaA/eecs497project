@@ -75,7 +75,7 @@ def dashboard(org,identity):
         conflicting=any(other.event_id!=event.id and (frozenset((event.id,other.event_id)) in excluded or (event.date==db.session.get(Event,other.event_id).date and event.start_time<db.session.get(Event,other.event_id).end_time and event.end_time>db.session.get(Event,other.event_id).start_time)) for other in assignments)
         confirmed.append({'event':event_data(event),'role':{'id':role.id,'name':role.name},'status':'confirmed','needs_attention':not evaluation['eligible'] or event.status!='open' or conflicting,'availability':evaluation['availability'],'qualifications':evaluation['qualifications']})
     requests=db.session.scalars(db.select(VolunteerRequest).where(VolunteerRequest.organization_id==org,VolunteerRequest.volunteer_id==identity).order_by(VolunteerRequest.created_at.desc())).all()
-    return {'profile':{'id':volunteer.id,'name':volunteer.name,'status':volunteer.status},'organization':{'id':org,'name':organization.name,'timezone':organization.timezone,'email':organization.email,'phone':organization.phone},
+    return {'profile':{'id':volunteer.id,'name':volunteer.name,'status':volunteer.status,'revision':volunteer.revision,'email':volunteer.email,'phone':volunteer.phone,'preferred_roles':volunteer.preferred_roles},'organization':{'id':org,'name':organization.name,'timezone':organization.timezone,'email':organization.email,'phone':organization.phone},
         'assignments':confirmed,'requests':[request_data(row) for row in requests[:200]],'requests_has_more':len(requests)>200}
 
 
@@ -133,5 +133,22 @@ def withdraw(org,identity,request_id,payload):
         if row.status=='withdrawn' and row.revision in (revision,revision+1):db.session.commit();return row
         if row.revision!=revision:raise APIError(409,'stale_revision','This request changed. Reload before withdrawing.')
         row.status='withdrawn';row.withdrawn_by_user_id=current_user.id;row.withdrawn_at=utc_now()
+        db.session.flush()
+        from .fairness import reconcile
+        reconcile(org,'Request withdrawn')
         db.session.commit();return row
+    except Exception:db.session.rollback();raise
+
+
+def edit_profile(org,identity,payload):
+    revision=revision_payload(payload,{'name','email','phone','preferred_roles'})
+    from .roster import validate_record
+    values=validate_record('volunteers',payload,updating=True)
+    try:
+        lock_inputs(org);profile(org,identity)
+        result=db.session.execute(db.update(VolunteerProfile).where(VolunteerProfile.organization_id==org,
+                VolunteerProfile.id==identity,VolunteerProfile.revision==revision).values(**values,revision=revision+1)
+                .execution_options(synchronize_session=False))
+        if result.rowcount!=1:raise APIError(409,'stale_revision','This profile changed. Reload before saving.')
+        db.session.commit();return dashboard(org,identity)
     except Exception:db.session.rollback();raise

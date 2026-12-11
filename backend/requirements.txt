@@ -6,3 +6,5 @@ Flask-WTF>=1.2,<2
 Flask-Limiter[redis]>=3.12,<5
 gunicorn>=23,<24
 psycopg[binary]>=3.2,<4
+openpyxl>=3.1.5,<4
+defusedxml>=0.7.1,<1

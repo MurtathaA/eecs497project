@@ -20,7 +20,7 @@ def invalid(fields):
 def validate_record(kind, payload, updating=False):
     if not isinstance(payload, dict):
         invalid({"body": "Expected a JSON object."})
-    allowed = {"name", "email", "phone"} | ({"status", "contact_account_id", "email_notifications", "sms_notifications"} if kind == "volunteers" else set())
+    allowed = {"name", "email", "phone"} | ({"status", "contact_account_id", "email_notifications", "sms_notifications", "notes", "preferred_roles"} if kind == "volunteers" else set())
     errors = {key: "This field is not permitted." for key in payload.keys() - allowed - ({"revision"} if updating else set())}
     if errors:
         invalid(errors)
@@ -37,6 +37,14 @@ def validate_record(kind, payload, updating=False):
         except ValueError as error:
             errors[key] = str(error)
     if kind == "volunteers":
+        if 'notes' in payload:
+            try: values['notes']=text_field('notes',payload['notes'],5000)
+            except ValueError as error: errors['notes']=str(error)
+        if 'preferred_roles' in payload:
+            roles=payload['preferred_roles']
+            if not isinstance(roles,list) or len(roles)>30 or any(not isinstance(r,str) or not r.strip() or len(r)>200 for r in roles):
+                errors['preferred_roles']='Use up to 30 nonempty role names, at most 200 characters each.'
+            else: values['preferred_roles']=list(dict.fromkeys(r.strip() for r in roles))
         for key in ['email_notifications', 'sms_notifications']:
             if key in payload:
                 if type(payload[key]) is not bool:

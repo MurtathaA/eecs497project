@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import { FairnessSettings } from "./FeatureManagement.jsx";
 import CoordinatorDashboard from "./CoordinatorDashboard.jsx";
 import { useAuth } from "../auth/Auth.jsx";
 import { message, ResourceState, useResource } from "../api/resources.jsx";
@@ -18,6 +19,7 @@ export function Organizations() {
   const resource = useResource("/api/organizations");
   return <>
     <PageHeading eyebrow="YOUR WORKSPACE" title="Your organizations" actions={<Link className="button primary" to="/organizations/new">Create organization</Link>}>Select the community you're coordinating, or create a new organization.</PageHeading>
+    <p className="actions"><Link className="button" to="/join">Join with an invitation</Link><Link className="button" to="/account/security">Save password recovery codes</Link></p>
     <ResourceState resource={resource}>
       {resource.data?.organizations.length === 0 ? <section className="panel"><h2>Welcome to Volunteer Desk</h2><p>No organization memberships yet. Create your first organization to start coordinating volunteers, or ask a coordinator to arrange membership.</p><Link className="button primary" to="/organizations/new">Create your first organization</Link></section> : <div className="organization-grid">{resource.data?.organizations.map((org) => <article className="organization-card" key={org.id}>
         <div className="card-top"><span className="organization-monogram" aria-hidden="true">{org.name.slice(0, 1).toUpperCase()}</span><span className="badge">Organization</span></div>
@@ -52,7 +54,7 @@ export function OrganizationCreate() {
 }
 export function OrganizationEdit() {
   const { organizationId, organization, membership, refreshOrganization } = useOutletContext();
-  return membership.role === "coordinator" ? <OrganizationForm key={organizationId} organization={organization} onSaved={refreshOrganization} /> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>;
+  return membership.role === "coordinator" ? <><OrganizationForm key={organizationId} organization={organization} onSaved={refreshOrganization} /><FairnessSettings organizationId={organizationId}/></> : <div className="notice error" role="alert">Only active coordinators can edit this organization. <Link to={organizationPath(organizationId)}>Back to workspace</Link></div>;
 }
 
 function OrganizationForm({ organization, onSaved }) {

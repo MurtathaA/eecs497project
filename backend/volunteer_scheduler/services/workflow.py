@@ -8,9 +8,10 @@ from ..models import (Organization, Event, EventRole, VolunteerProfile, Scheduli
 from ..models.common import utc_now
 from ..security import APIError
 from .scheduling import (lock_inputs, coordinator_actor, get_draft, input_snapshot, fingerprint, draft_is_stale,
-    validate_assignments, publication_context, save_proposal)
+    validate_assignments, publication_context, save_proposal, validation_context)
 from .readiness import revision_payload
-from .engine import generate
+from .optimizer import optimize
+from flask import current_app
 
 
 def rows(model,org):
@@ -61,11 +62,11 @@ def draft_data(row):
     contexts = db.session.scalars(db.select(NotificationContext).where(NotificationContext.organization_id == org, NotificationContext.id.in_(context_ids))).all()
     return {'notification_contexts': [{'id': c.id, 'type': c.type, 'title': c.title} for c in contexts],
         'id':row.id,'revision':row.revision,'status':row.status,'stale':draft_is_stale(row),'created_at':row.created_at.isoformat(),
-        'created_by_user_id':row.created_by_user_id,'published_at':row.published_at.isoformat() if row.published_at else None,
+        'optimizer':row.optimizer_metadata,'created_by_user_id':row.created_by_user_id,'published_at':row.published_at.isoformat() if row.published_at else None,
         'reviewed_by_user_id':row.reviewed_by_user_id,'events':[event_data(e) for e in rows(Event,org) if e.id in ids],
         'assignments':[dict(value,id=item.id) for item,value in zip(proposed,values)],'issues':issues,
         'overrides':[{'id':item.id,'event_id':item.event_id,'group_id':item.group_id,'reason':item.reason,'member_ids':item.member_ids,'present_volunteer_ids':item.present_volunteer_ids,'acknowledged_by_user_id':item.acknowledged_by_user_id} for item in decisions(row)],
-        'volunteers':[{'id':v.id,'name':v.name} for v in rows(VolunteerProfile,org)]}
+        'volunteers':[{'id':v.id,'name':v.name,'priority_credits':(row.optimizer_metadata or {}).get('credit_balances',{}).get(v.id,0)} for v in rows(VolunteerProfile,org)]}
 
 
 def generate_draft(org,actor,payload,key):
@@ -101,7 +102,27 @@ def generate_draft(org,actor,payload,key):
         members={}
         for member in rows(SchedulingGroupMember,org):members.setdefault(member.group_id,[]).append(member.volunteer_id)
         retained,_=publication_context(org,ids)
-        result=generate([event_data(e) for e in eligible(org) if e.id in ids], [{'id':v.id,'name':v.name} for v in rows(VolunteerProfile,org)],list(members.values()),placements(rows(PublishedAssignment,org)),placements(retained),lambda values:validate_assignments(org,values,ids),requests=placements([r for r in rows(VolunteerRequest,org) if r.status=="requested"]))
+        context=validation_context(org,ids)
+        validator=lambda values:validate_assignments(org,values,ids,context=context)
+        event_rows=[e for e in eligible(org) if e.id in ids]
+        conflicts=[(a.id,b.id) for i,a in enumerate(event_rows) for b in event_rows[i+1:]
+                   if (a.date==b.date and a.start_time<b.end_time and b.start_time<a.end_time)
+                   or frozenset((a.id,b.id)) in context['exclusions']]
+        from .fairness import balances
+        credit_balances=balances(org) if db.session.get(Organization,org).fairness_enabled else {}
+        result,metadata=optimize([event_data(e) for e in event_rows],
+            [{'id':v.id,'name':v.name,'preferred_roles':v.preferred_roles} for v in rows(VolunteerProfile,org)],
+            [members[g.id] for g in context['groups'] if g.id in members],
+            placements(rows(PublishedAssignment,org)),placements(retained),validator,
+            requests=placements([r for r in rows(VolunteerRequest,org) if r.status=='requested']),
+            credits=credit_balances,conflict_pairs=conflicts,
+            seconds=current_app.config['OPTIMIZER_SECONDS'],node_limit=current_app.config['OPTIMIZER_NODES'])
+        issues=validator(result)
+        if issues: raise APIError(422,'assignment_validation','A feasible proposal could not be generated.',{'assignments':issues})
+        metadata['fairness_enabled']=db.session.get(Organization,org).fairness_enabled
+        metadata['credit_balances']=credit_balances
+        db.session.execute(db.update(ScheduleDraft).where(ScheduleDraft.id==row.id).values(optimizer_metadata=metadata).execution_options(synchronize_session=False))
+        db.session.expire(row,['optimizer_metadata'])
         for value in result:db.session.add(ProposedAssignment(organization_id=org,draft_id=row.id,**value))
         db.session.commit();return row
     except Exception:db.session.rollback();raise
@@ -150,6 +171,8 @@ def publish(org,identity,actor,payload):
         values=placements([a for a in rows(ProposedAssignment,org) if a.draft_id==identity])
         issues=validate_assignments(org,values,ids,overrides=decisions(row))
         if issues:raise APIError(422,'assignment_validation','Resolve the blocking conflicts before publication.',{'assignments':issues})
+        from .fairness import apply_publication
+        apply_publication(org,row,ids,values)
         now=utc_now()
         db.session.execute(db.update(GroupSeparationOverride).where(GroupSeparationOverride.organization_id==org,GroupSeparationOverride.stage=='published',GroupSeparationOverride.event_id.in_(ids),GroupSeparationOverride.revoked_at.is_(None)).values(revoked_at=now))
         db.session.execute(db.delete(PublishedAssignment).where(PublishedAssignment.organization_id==org,PublishedAssignment.event_id.in_(ids)))

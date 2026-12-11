@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { SessionGate, useAuth } from "./Auth.jsx";
 import { message } from "../api/resources.jsx";
 import { Field, FormError, PageHeading } from "../components/UI.jsx";
@@ -14,6 +14,9 @@ const definitions = [
 export default function Register() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const join = params.get("join");
+  const destination = join ? `/join?code=${encodeURIComponent(join)}` : "/organizations";
   const [form, setForm] = useState({ display_name: "", email: "", password: "", password_confirmation: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [fields, setFields] = useState({});
@@ -36,7 +39,7 @@ export default function Register() {
     setBusy(true);
     try {
       await auth.register(form);
-      navigate("/organizations", { replace: true });
+      navigate(destination, { replace: true });
     } catch (failure) {
       setFields(failure.fields || {});
       setError(failure.code === "email_exists" ? "An account with this email already exists. Log in instead."
@@ -50,7 +53,7 @@ export default function Register() {
       pending.current = false;
     }
   }
-  return <SessionGate>{auth.status === "authenticated" ? <Navigate to="/organizations" replace /> : <section className="panel login-panel">
+  return <SessionGate>{auth.status === "authenticated" ? <Navigate to={destination} replace /> : <section className="panel login-panel">
     <PageHeading title="Create Account" eyebrow="VOLUNTEER DESK">Start coordinating your community.</PageHeading>
     <form onSubmit={submit} noValidate aria-busy={busy}>
       <FormError error={error} />
@@ -63,6 +66,6 @@ export default function Register() {
       <label className="password-visibility"><input type="checkbox" checked={showPassword} disabled={busy} onChange={(event) => setShowPassword(event.target.checked)} /> Show passwords</label>
       <button className="primary" disabled={busy}>{busy ? "Creating account…" : "Create Account"}</button>
     </form>
-    <p>Already have an account? <Link to="/login">Log in</Link></p>
+    <p>Already have an account? <Link to={join ? `/login?join=${encodeURIComponent(join)}` : "/login"}>Log in</Link></p>
   </section>}</SessionGate>;
 }

@@ -238,6 +238,9 @@ def edit_event(organization_id, event_id, payload):
             from ..models import PublishedAssignment, GroupSeparationOverride
             from ..models.common import utc_now
             cancellation_context(organization_id, event_id)
+            from .fairness import reconcile
+            db.session.flush()
+            reconcile(organization_id,"Event cancelled")
             # Cancelled commitments cease to be current. Original published runs and
             # the cancellation snapshot preserve their assignment history.
             db.session.execute(db.delete(PublishedAssignment).where(PublishedAssignment.organization_id == organization_id, PublishedAssignment.event_id == event_id))

@@ -1,6 +1,8 @@
 # EECS 497 · Volunteer Desk
 
-Volunteer Desk uses React, Vite, Flask, and SQLAlchemy for authenticated organization, roster, event, availability, qualification, scheduling, notification, and reporting workflows. Reports derive statistics from saved organization data, support filtered CSV exports and browser printing, and distinguish assignments from attendance. Notification drafts, personalized previews, templates, delivery history, SMTP email, Twilio SMS, and a safe default simulation mode are implemented. The preserved development demo uses fictional browser data and independent localStorage persistence. See [backend setup and development](backend/README.md).
+Volunteer Desk is a React, Vite, Flask and SQLAlchemy volunteer management application. It supports bounded local schedule optimization, publication-based fairness credits, registration and private invitations, recovery codes, CSV/XLSX importing, and published-data analytics. Email and SMS delivery are permanently disabled; no paid provider or AI API is required.
+
+**Start here:** [current feature, security, installation and demonstration guide](docs/final-features.md). Earlier sections below describe preserved milestones and the development prototype. The current migration head is `0011_final_features`; the feature guide supersedes earlier scheduling, credit and external-notification limitations. [Development and verification report](docs/development-report.md).
 
 The authenticated workspace now restores the Stage 2 sidebar, organization switcher,
 dashboard, event list/calendar, volunteer directory, and grayscale styling around
@@ -61,7 +63,7 @@ For an existing workspace, the update preserves its current data. To try the exp
 
 ## How the simulation works
 
-The generator is a small deterministic greedy demonstration, not an optimization engine. It processes High, Medium, then Low priority events, with date/time/ID tie-breaking. It prefers retaining valid existing placements, then units with fewer current commitments. Groups are units distinct from accounts. Members are considered by the number of compatible roles, and a group's staged placement is committed only when everyone fits. Every individual consumes one position.
+The localStorage development prototype uses a small deterministic greedy demonstration. The authenticated application uses the bounded optimizer documented in [the current guide](docs/final-features.md). It processes High, Medium, then Low priority events, with date/time/ID tie-breaking. It prefers retaining valid existing placements, then units with fewer current commitments. Groups are units distinct from accounts. Members are considered by the number of compatible roles, and a group's staged placement is committed only when everyone fits. Every individual consumes one position.
 
 This process can leave a position empty even when a different ordering could fill it. It does not search all alternatives, prove optimality, or promise the fairest possible result. Candidate review exposes actual reasons and supports manual correction. Role preferences influence selection but are not proof of eligibility; event interest does not create an assignment.
 
@@ -343,50 +345,7 @@ commands documented above. All backend and browser tests use isolated databases.
 
 ## Notifications
 
-Coordinators can open **Notifications** from the existing sidebar. New organizations start
-with empty history and real zero counts. **New Notification** supports assignment confirmations,
-event reminders, schedule changes, event cancellations, replacement requests, and custom announcements.
-Combine individual volunteers, groups, assigned events/positions, eligible unassigned candidates,
-or all active volunteers. The preview deduplicates volunteers, personalizes messages, shows each
-channel's delivery mode, and identifies blocked recipients. Deselect individuals in the preview,
-then preview again before explicitly authorizing delivery. Drafts can be edited or deleted.
-
-Use **Message Templates** to customize built-in starting templates or create, duplicate, edit,
-and delete organization templates. **Notification Settings** saves default channels, templates,
-and workflow suggestions. Record email opt-outs and explicit SMS consent on volunteer profiles;
-having a phone number does not enable SMS. Contact-account details are not inherited for messaging.
-
-Published schedules offer assignment confirmations; republishing changed assignments offers messages
-only for affected volunteers. Event pages and published schedules link to manual reminders and
-eligible replacement requests. Cancelling an event releases its current published commitments,
-preserves published run history, and offers a cancellation message using a saved recipient snapshot.
-Publication and cancellation never send messages automatically. Replacement requests never assign anyone.
-
-**Simulation is the default**, requires no provider credentials, and never contacts real addresses
-or numbers. Simulations have their own visible status and are excluded from sent counts. History
-and recipient attempts persist in the database. Provider acceptance is distinguished from confirmed
-delivery. Known failures can be retried without resending successes; uncertain provider results
-require reconciliation and are not automatically retried.
-
-Apply migration **0010_notifications** before running the updated backend:
-
-```sh
-.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade
-npm run build
-```
-
-Restart/deploy the backend and serve the rebuilt frontend. No new dependencies are required beyond
-the existing requirements and npm lockfile. No database reset or reseed is needed. Delivery runs in
-bounded batches; use **Continue pending deliveries** for remaining recipients, or run the optional
-operator command `.venv/bin/python -m flask --app backend/volunteer_scheduler notifications deliver-pending --limit 100`
-to drain already-authorized work. Timed reminders are deliberately manual because there is no
-reliable reminder scheduler in this deployment.
-
-For real messaging, configure backend-only SMTP/Twilio variables and `NOTIFICATION_MODE=live` as
-described in the [notification configuration and API guide](backend/README.md#notifications-0010).
-Unconfigured channels remain clearly labeled simulations. Render's free tier blocks standard SMTP
-ports; see the [deployment notes](docs/render-deployment.md#notifications-and-provider-configuration).
-Live providers and hosted PostgreSQL/Redis were not used in automated tests.
+Production shows in-app schedule publication and event-change records. External email and SMS transports are disabled even if a previous deployment retains provider credentials. Addresses and phone numbers remain contact information. The development-only legacy composer can record explicitly labeled simulations; no network delivery is available. See the [current guide](docs/final-features.md).
 
 ## Reports and Statistics
 
@@ -408,8 +367,7 @@ Participation counts are **assignments, not attendance**. Scheduled hours use cu
 and are not actual hours served. Fairness charts describe assignment distribution, current group
 participation, and current availability/qualification matches. Equal counts do not prove fairness.
 Role-request match rates use only requests saved in the assignment's source publication snapshot,
-with an explicit evaluable denominator. Priority credits, attendance, historical eligibility, and
-complete manual-placement/replacement attribution are not tracked and are not fabricated as zero.
+with an explicit evaluable denominator. Priority credits and eligible event outcomes now have persistent history. Attendance, historical availability before saved snapshots, and complete manual-placement/replacement attribution are not fabricated.
 
 Notification reporting separates records created, recipients authorized, channel deliveries, and
 processing attempts. Retries increase attempts without duplicating notification/volunteer recipients.
@@ -422,8 +380,7 @@ include scope/definitions, use UTF-8 for Excel, and protect text against spreads
 Use **Print / Save PDF** to load the complete filtered report and open the browser print dialog with
 organization name, report title, applied filters, generation time, tables, and accessible charts.
 
-No new models, migration, or dependencies are required. Reporting uses the existing schema through
-**0010_notifications**. Rebuild with `npm ci && npm run build`, then deploy/restart the updated backend
+The integrated final features require **0011_final_features** and the spreadsheet dependencies in backend requirements. Rebuild with `npm ci && npm run build`, then deploy/restart the updated backend
 and serve the rebuilt frontend. If an installation is behind the existing schema, first run
 `.venv/bin/python -m flask --app backend/volunteer_scheduler db upgrade`; no reset/reseed is needed.
 Simulation-only notification installations work without external credentials.

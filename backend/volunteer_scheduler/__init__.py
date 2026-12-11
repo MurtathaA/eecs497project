@@ -1,6 +1,7 @@
 """Volunteer Desk application factory."""
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, send_from_directory
+from pathlib import Path
 
 from .config import DEFAULT_DATABASE_URI, PROJECT_ROOT, load_config, validate_config, database_uri
 from .extensions import csrf, db, limiter, login_manager, migrate
@@ -40,6 +41,20 @@ def create_app(test_config=None):
     from .api import bp
 
     app.register_blueprint(bp)
+
+    # Optional same-origin static serving for the self-hosted $0 deployment.
+    # Render's existing separate static-site rewrite remains supported.
+    frontend = app.config.get('FRONTEND_DIST')
+    if frontend:
+        frontend = Path(frontend).resolve()
+        @app.get('/')
+        def frontend_index():
+            return send_from_directory(frontend,'index.html')
+
+        @app.get('/assets/<path:filename>')
+        def frontend_asset(filename):
+            return send_from_directory(frontend / 'assets',filename)
+
 
     from .cli import auth_cli
 

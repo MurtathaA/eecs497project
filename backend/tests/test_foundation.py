@@ -142,7 +142,7 @@ def test_migration_initialization_is_explicit(tmp_path):
     assert result.exit_code == 0, result.output
     with app.app_context():
         assert set(inspect(db.engine).get_table_names()) == {"alembic_version", *db.metadata.tables}
-        assert len(db.metadata.tables) == len(model_names) == 31
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0010_notifications"
+        assert len(db.metadata.tables) == len(model_names) == 36
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0011_final_features"
         db.session.remove()
         db.engine.dispose()
